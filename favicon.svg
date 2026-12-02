@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ffd34d"/>
+      <stop offset="100%" stop-color="#ffb800"/>
+    </linearGradient>
+  </defs>
+  
+  <!-- Шестиугольник -->
+  <polygon 
+    points="32,3 57,17.5 57,46.5 32,61 7,46.5 7,17.5" 
+    fill="url(#bg)" 
+    stroke="#2c3a66" 
+    stroke-width="2"
+  />
+  
+  <!-- Общая грань: правая наклонная палка "А" и левая вертикальная "Б" -->
+  <path 
+    d="M30 17 L34 47" 
+    stroke="#000000" 
+    stroke-width="4" 
+    stroke-linecap="round" 
+    fill="none"
+  />
+  
+  <!-- Левая палка буквы "А" -->
+  <path 
+    d="M30 17 L18 47 M22.5 36 L32 36" 
+    stroke="#000000" 
+    stroke-width="4" 
+    stroke-linecap="round" 
+    fill="none"
+  />
+  
+  <!-- Буква "Б" -->
+  <path 
+    d="M30 17 L46 17 M32.5 32 L41 32 Q47 32 47 39.5 Q47 47 41 47 L34 47" 
+    stroke="#000000" 
+    stroke-width="4" 
+    stroke-linecap="round" 
+    stroke-linejoin="round" 
+    fill="none"
+  />
+</svg>
