@@ -259,8 +259,8 @@ class PrintingSystemClass {
       if (
         order.typographyId === typographyId &&
         (
-          order.status === ORDER_STATUS.ASSIGNED ||
-          order.status === ORDER_STATUS.PRINTING
+          order.status === ORDER_STATE.ASSIGNED ||
+          order.status === ORDER_STATE.PRINTING
         )
       ) {
         this._failOrder(order, "Типография была снесена");
@@ -356,23 +356,23 @@ class PrintingSystemClass {
   _updateOrders(gameDeltaSeconds) {
     for (const order of this.orders) {
       if (
-        order.status !== ORDER_STATUS.ASSIGNED &&
-        order.status !== ORDER_STATUS.PRINTING
+        order.status !== ORDER_STATE.ASSIGNED &&
+        order.status !== ORDER_STATE.PRINTING
       ) {
         continue;
       }
 
       this._validateOrder(order);
 
-      if (order.status === ORDER_STATUS.FAILED) {
+      if (order.status === ORDER_STATE.FAILED) {
         continue;
       }
 
-      if (order.status === ORDER_STATUS.ASSIGNED) {
+      if (order.status === ORDER_STATE.ASSIGNED) {
         this._checkOrderArrival(order);
 
         if (this._isOrderReadyToPrint(order)) {
-          order.status = ORDER_STATUS.PRINTING;
+          order.status = ORDER_STATE.PRINTING;
 
           EventBus.emit(EVENTS.TYPOGRAPHY.PRINT_STARTED, {
             orderId: order.id,
@@ -383,7 +383,7 @@ class PrintingSystemClass {
         }
       }
 
-      if (order.status === ORDER_STATUS.PRINTING) {
+      if (order.status === ORDER_STATE.PRINTING) {
         order.progress += gameDeltaSeconds;
 
         EventBus.emit(EVENTS.TYPOGRAPHY.PRINT_PROGRESS, {
@@ -461,7 +461,7 @@ class PrintingSystemClass {
         word,
         letters: word.split(""),
         isWordOfDay: false,
-        status: ORDER_STATUS.AVAILABLE,
+        status: ORDER_STATE.AVAILABLE,
         typographyId: null,
         slots: [],
         progress: 0,
@@ -544,7 +544,7 @@ class PrintingSystemClass {
   acceptOrder(orderId) {
     const order = this.getOrder(orderId);
 
-    if (!order || order.status !== ORDER_STATUS.AVAILABLE) {
+    if (!order || order.status !== ORDER_STATE.AVAILABLE) {
       return false;
     }
 
@@ -562,6 +562,17 @@ class PrintingSystemClass {
   }
 
   /**
+   * Получить все заказы дня.
+   *
+   * @returns {Array<object>}
+   */
+  getOrders() {
+    return this.orders.map((order) => ({
+      ...order
+    }));
+  }
+
+  /**
    * Получить активные заказы.
    *
    * @returns {Array<object>}
@@ -569,8 +580,8 @@ class PrintingSystemClass {
   getActiveOrders() {
     return this.orders.filter(
       (order) =>
-        order.status === ORDER_STATUS.ASSIGNED ||
-        order.status === ORDER_STATUS.PRINTING
+        order.status === ORDER_STATE.ASSIGNED ||
+        order.status === ORDER_STATE.PRINTING
     );
   }
 
@@ -581,7 +592,7 @@ class PrintingSystemClass {
    */
   getAvailableOrders() {
     return this.orders.filter(
-      (order) => order.status === ORDER_STATUS.AVAILABLE
+      (order) => order.status === ORDER_STATE.AVAILABLE
     );
   }
 
@@ -741,7 +752,7 @@ class PrintingSystemClass {
    * @returns {boolean}
    */
   _assignOrder(order, auto) {
-    if (!order || order.status !== ORDER_STATUS.AVAILABLE) {
+    if (!order || order.status !== ORDER_STATE.AVAILABLE) {
       return false;
     }
 
@@ -764,7 +775,7 @@ class PrintingSystemClass {
       return false;
     }
 
-    order.status = ORDER_STATUS.ASSIGNED;
+    order.status = ORDER_STATE.ASSIGNED;
     order.typographyId = typography.id;
     order.slots = assignment.slots;
     order.progress = 0;
@@ -1110,7 +1121,7 @@ class PrintingSystemClass {
       auto: order.auto
     });
 
-    order.status = ORDER_STATUS.COMPLETED;
+    order.status = ORDER_STATE.COMPLETED;
 
     this._releaseOrderResources(order);
   }
@@ -1127,7 +1138,7 @@ class PrintingSystemClass {
       return;
     }
 
-    order.status = ORDER_STATUS.FAILED;
+    order.status = ORDER_STATE.FAILED;
 
     EventBus.emit(EVENTS.ORDERS.FAILED, {
       orderId: order.id,
@@ -1370,15 +1381,35 @@ class PrintingSystemClass {
         slots: [],
         progress: 0,
         status:
-          order.status === ORDER_STATUS.COMPLETED
-            ? ORDER_STATUS.COMPLETED
-            : ORDER_STATUS.AVAILABLE
+          order.status === ORDER_STATE.COMPLETED
+            ? ORDER_STATE.COMPLETED
+            : ORDER_STATE.AVAILABLE
       }));
     }
 
     this.initialized = true;
   }
   
+  /**
+   * Максимальный уровень типографии в городе.
+   *
+   * Используется интерфейсом для расчёта цены смены заказов
+   * и отображения возможностей печати.
+   *
+   * @returns {number}
+   */
+  getTypographyLevel() {
+    const typographies = BuildingRegistry.getBuildingsByType("typography");
+
+    if (typographies.length === 0) {
+      return 1;
+    }
+
+    return Math.max(
+      ...typographies.map((building) => building.level || 1)
+    );
+  }
+
   /**
    * Состояние панели печатного станка.
    *

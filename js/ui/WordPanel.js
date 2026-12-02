@@ -31,7 +31,7 @@ import {
  */
 const ORDER_STATUS_LABEL = Object.freeze({
   [ORDER_STATE.AVAILABLE]: "Доступен",
-  [ORDER_STATE.ACCEPTED]: "Принят",
+  [ORDER_STATE.ASSIGNED]: "Принят",
   [ORDER_STATE.PRINTING]: "Печатается",
   [ORDER_STATE.COMPLETED]: "Собран",
   [ORDER_STATE.FAILED]: "Сорван"
