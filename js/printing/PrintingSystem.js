@@ -32,7 +32,7 @@ import EconomySystem from "../economy/EconomySystem.js";
 /**
  * Статусы заказов.
  */
-export const ORDER_STATUS = Object.freeze({
+export const ORDER_STATE = Object.freeze({
   AVAILABLE: "available",
   ASSIGNED: "assigned",
   PRINTING: "printing",
