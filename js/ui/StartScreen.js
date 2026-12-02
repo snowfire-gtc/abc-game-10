@@ -585,13 +585,32 @@ class StartScreenClass {
   /**
    * Показать стартовое меню.
    */
+   /**
+   * Показать стартовое меню.
+   */
   show() {
     UIManager.showLoading();
 
     this.busy = false;
 
-    this.elements.foundButton.disabled = false;
-    this.elements.error.hidden = true;
+    // Безопасно управляем состоянием кнопок.
+    if (this.elements.foundButton) {
+      this.elements.foundButton.disabled = false;
+    }
+
+    if (this.elements.restoreButton) {
+      this.elements.restoreButton.disabled = !SaveManager.hasSave();
+    }
+
+    if (this.elements.error) {
+      this.elements.error.hidden = true;
+    }
+
+    for (const button of this.difficultyButtons.values()) {
+      if (button) {
+        button.disabled = false;
+      }
+    }
 
     UIManager.setLoadingProgress(0);
     UIManager.setLoadingText("Выберите сложность и основать город");
@@ -787,12 +806,22 @@ class StartScreenClass {
   _runSequence(steps, onComplete) {
     this.busy = true;
 
-    this.elements.foundButton.disabled = true;
-    this.elements.restoreButton.disabled = true;
-    this.elements.error.hidden = true;
+    if (this.elements.foundButton) {
+      this.elements.foundButton.disabled = true;
+    }
+
+    if (this.elements.restoreButton) {
+      this.elements.restoreButton.disabled = true;
+    }
+
+    if (this.elements.error) {
+      this.elements.error.hidden = true;
+    }
 
     for (const button of this.difficultyButtons.values()) {
-      button.disabled = true;
+      if (button) {
+        button.disabled = true;
+      }
     }
 
     let index = 0;
@@ -800,10 +829,14 @@ class StartScreenClass {
     const finish = () => {
       this.busy = false;
 
-      this.elements.foundButton.disabled = false;
+      if (this.elements.foundButton) {
+        this.elements.foundButton.disabled = false;
+      }
 
       for (const button of this.difficultyButtons.values()) {
-        button.disabled = false;
+        if (button) {
+          button.disabled = false;
+        }
       }
 
       this.refreshSaveInfo();
@@ -812,6 +845,73 @@ class StartScreenClass {
         onComplete();
       }
     };
+
+    const fail = (error) => {
+      this.busy = false;
+
+      if (this.elements.foundButton) {
+        this.elements.foundButton.disabled = false;
+      }
+
+      if (this.elements.restoreButton) {
+        this.elements.restoreButton.disabled = !SaveManager.hasSave();
+      }
+
+      for (const button of this.difficultyButtons.values()) {
+        if (button) {
+          button.disabled = false;
+        }
+      }
+
+      UIManager.showLoadingError(
+        `Ошибка: ${error && error.message ? error.message : error}`
+      );
+
+      UIManager.setLoadingText("Не удалось запустить город");
+
+      EventBus.emit(EVENTS.APP.ERROR, {
+        module: "StartScreen",
+        error: String(error)
+      });
+    };
+
+    const runNext = () => {
+      if (index >= steps.length) {
+        UIManager.setLoadingProgress(1);
+        finish();
+        return;
+      }
+
+      const step = steps[index];
+
+      UIManager.setLoadingText(step.label);
+      UIManager.setLoadingProgress(index / steps.length);
+
+      EventBus.emit(EVENTS.START_MENU.PROGRESS_UPDATED, {
+        step: index,
+        total: steps.length,
+        label: step.label
+      });
+
+      window.setTimeout(() => {
+        try {
+          step.action();
+        } catch (error) {
+          console.error("[StartScreen] Ошибка шага запуска:", error);
+          fail(error);
+          return;
+        }
+
+        index += 1;
+
+        UIManager.setLoadingProgress(index / steps.length);
+
+        window.setTimeout(runNext, 60);
+      }, 40);
+    };
+
+    runNext();
+  }
 
     const fail = (error) => {
       this.busy = false;

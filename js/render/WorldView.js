@@ -1012,12 +1012,32 @@ class WorldViewClass {
     this._rain.geometry.attributes.position.needsUpdate = true;
   }
 
-  _updateDynamicProps() {
-    const stations = PrintingSystem.getPanelState().stations || [];
+   _updateDynamicProps() {
+    // Безопасно получаем состояние типографии.
+    let stations = [];
+
+    try {
+      if (
+        typeof PrintingSystem !== "undefined" &&
+        PrintingSystem &&
+        typeof PrintingSystem.getPanelState === "function"
+      ) {
+        const panelState = PrintingSystem.getPanelState();
+
+        if (panelState && Array.isArray(panelState.stations)) {
+          stations = panelState.stations;
+        }
+      }
+    } catch (error) {
+      // Игнорируем ошибки при получении состояния печати.
+    }
+
     const stationByTile = new Map();
 
     for (const station of stations) {
-      stationByTile.set(`${station.x},${station.z}`, station);
+      if (station && Number.isFinite(station.x) && Number.isFinite(station.z)) {
+        stationByTile.set(`${station.x},${station.z}`, station);
+      }
     }
 
     const lights = TrafficSystem.getTrafficLightStates();
@@ -1029,6 +1049,10 @@ class WorldViewClass {
 
     const discMesh = this.propMeshes.get("disc");
     const headMesh = this.propMeshes.get("head");
+
+    if (!discMesh || !headMesh) {
+      return;
+    }
 
     let discIndex = 0;
     let headIndex = 0;
