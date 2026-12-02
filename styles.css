@@ -185,7 +185,7 @@ textarea {
    6. Корень интерфейса
    ------------------------------------------------------------ */
 
-#ui-root {
+#uiRoot {
   position: fixed;
   inset: 0;
   z-index: var(--z-ui);
@@ -193,7 +193,7 @@ textarea {
 }
 
 /* Все панели по умолчанию делают интерактивными только сами себя */
-#ui-root .panel {
+#uiRoot .panel {
   pointer-events: auto;
   position: absolute;
   background: var(--color-inactive-bg);
