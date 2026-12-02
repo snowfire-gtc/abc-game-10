@@ -1378,6 +1378,40 @@ class PrintingSystemClass {
 
     this.initialized = true;
   }
+  
+  /**
+   * Состояние панели печатного станка.
+   *
+   * @returns {object}
+   */
+  getPanelState() {
+    const activeJob = this.jobs.find(
+      (job) =>
+        job.status === PRINT_JOB_STATE.ASSIGNING ||
+        job.status === PRINT_JOB_STATE.PRINTING
+    ) || null;
+
+    return {
+      typographyId: this.typographyId,
+      typographyLevel: this.getTypographyLevel(),
+      autoMode: this.autoMode,
+      orders: this.getOrders(),
+      stations: this.stations.map((station) => ({
+        ...station
+      })),
+      activeJob: activeJob
+        ? {
+            id: activeJob.id,
+            orderId: activeJob.orderId,
+            word: activeJob.word,
+            isWordOfDay: activeJob.isWordOfDay,
+            status: activeJob.status,
+            progress: activeJob.progress,
+            duration: activeJob.duration
+          }
+        : null
+    };
+  }
 }
 
 /**

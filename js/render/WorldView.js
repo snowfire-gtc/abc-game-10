@@ -1013,13 +1013,14 @@ class WorldViewClass {
   }
 
    _updateDynamicProps() {
-    // Безопасно получаем состояние типографии.
+    // Безопасно получаем станции типографии.
     let stations = [];
 
     try {
+      // Проверяем существование модуля и метода.
       if (
-        typeof PrintingSystem !== "undefined" &&
         PrintingSystem &&
+        typeof PrintingSystem === "object" &&
         typeof PrintingSystem.getPanelState === "function"
       ) {
         const panelState = PrintingSystem.getPanelState();
@@ -1027,24 +1028,56 @@ class WorldViewClass {
         if (panelState && Array.isArray(panelState.stations)) {
           stations = panelState.stations;
         }
+      } else if (
+        PrintingSystem &&
+        Array.isArray(PrintingSystem.stations)
+      ) {
+        // Запасной вариант: прямой доступ к массиву станков.
+        stations = PrintingSystem.stations;
       }
     } catch (error) {
-      // Игнорируем ошибки при получении состояния печати.
+      // Игнорируем ошибки — просто работаем без станций.
+      if (CONFIG && CONFIG.DEBUG) {
+        console.warn("[WorldView] Не удалось получить станции:", error);
+      }
     }
 
     const stationByTile = new Map();
 
     for (const station of stations) {
-      if (station && Number.isFinite(station.x) && Number.isFinite(station.z)) {
+      if (
+        station &&
+        Number.isFinite(station.x) &&
+        Number.isFinite(station.z)
+      ) {
         stationByTile.set(`${station.x},${station.z}`, station);
       }
     }
 
-    const lights = TrafficSystem.getTrafficLightStates();
+    // Безопасно получаем состояния светофоров.
+    const lights = [];
+
+    try {
+      if (
+        TrafficSystem &&
+        typeof TrafficSystem.getTrafficLightStates === "function"
+      ) {
+        const result = TrafficSystem.getTrafficLightStates();
+
+        if (Array.isArray(result)) {
+          lights.push(...result);
+        }
+      }
+    } catch (error) {
+      // Игнорируем.
+    }
+
     const lightByTile = new Map();
 
     for (const light of lights) {
-      lightByTile.set(`${light.x},${light.z}`, light);
+      if (light && Number.isFinite(light.x) && Number.isFinite(light.z)) {
+        lightByTile.set(`${light.x},${light.z}`, light);
+      }
     }
 
     const discMesh = this.propMeshes.get("disc");
@@ -1065,9 +1098,11 @@ class WorldViewClass {
           continue;
         }
 
-        if (tile.overlay === TILE_OVERLAY.PRINT_STATION && discIndex < discMesh.count) {
+        if (
+          tile.overlay === TILE_OVERLAY.PRINT_STATION &&
+          discIndex < discMesh.count
+        ) {
           const station = stationByTile.get(`${x},${z}`);
-
           const occupied = station && station.state === "occupied";
 
           this._color.setHex(occupied ? 0x39d353 : 0xffd34d);
@@ -1076,9 +1111,11 @@ class WorldViewClass {
           discIndex += 1;
         }
 
-        if (tile.overlay === TILE_OVERLAY.TRAFFIC_LIGHT && headIndex < headMesh.count) {
+        if (
+          tile.overlay === TILE_OVERLAY.TRAFFIC_LIGHT &&
+          headIndex < headMesh.count
+        ) {
           const light = lightByTile.get(`${x},${z}`);
-
           const green = !light || light.phase === 0;
 
           this._color.setHex(green ? 0x39d353 : 0xff6d6d);
