@@ -1385,7 +1385,7 @@ class PrintingSystemClass {
    * @returns {object}
    */
   getPanelState() {
-    const activeJob = this.jobs.find(
+    const activeJob = (this.jobs || []).find(
       (job) =>
         job.status === PRINT_JOB_STATE.ASSIGNING ||
         job.status === PRINT_JOB_STATE.PRINTING
