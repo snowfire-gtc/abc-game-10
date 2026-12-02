@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+  <title>Буквоград</title>
+
+  <meta name="description" content="Буквоград — изометрический градостроительный симулятор живого алфавита" />
+  <meta name="theme-color" content="#0a0f2b" />
+
+  <!-- Версия стартового экрана по дизайн-документу -->
+  <meta name="game-version" content="10.0" />
+
+  <!-- Стили подключаются отдельным модулем -->
+  <link rel="stylesheet" href="./styles.css" />
+
+  <!--
+    Используем глобальную сборку three.min.js.
+    Для GitHub Pages это самый простой и надёжный вариант.
+  -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+  <!--
+    Минимальная проверка доступности THREE до запуска основного модуля.
+    Позже основной загрузчик заменит/улучшит этот экран.
+  -->
+  <script>
+    window.addEventListener('DOMContentLoaded', () => {
+      if (!window.THREE) {
+        const errorBox = document.getElementById('loading-error');
+        if (errorBox) {
+          errorBox.hidden = false;
+        }
+      }
+    });
+  </script>
+</head>
+
+<body>
+  <div id="app" data-version="10.0">
+
+    <!--
+      Стартовый экран / экран загрузки.
+      Позже модуль стартового меню будет рендериться сюда.
+    -->
+    <div id="loading-screen" class="screen loading-screen">
+      <div id="loading-logo" class="logo">
+        БУКВОГРАД
+      </div>
+
+      <div id="loading-text" class="loading-text">
+        Загрузка города...
+      </div>
+
+      <div id="loading-bar" class="loading-bar">
+        <div id="loading-fill" class="loading-fill"></div>
+      </div>
+
+      <div id="loading-error" class="loading-error" hidden>
+        Не удалось загрузить three.min.js. Проверьте подключение к интернету
+        и доступность CDN.
+      </div>
+    </div>
+
+    <!--
+      Основной игровой холст.
+      Позже модуль рендера создаст на нём WebGL-сцену.
+    -->
+    <canvas id="game-canvas"></canvas>
+
+    <!--
+      Корень пользовательского интерфейса.
+      Каждый UI-модуль будет монтировать себя в свой контейнер.
+    -->
+    <div id="ui-root" hidden>
+
+      <!-- Верхняя панель: логотип, ресурсы, время, скорость, быстрые меню -->
+      <header id="top-panel" class="panel top-panel"></header>
+
+      <!-- Панель строительства у левого края -->
+      <aside id="build-panel" class="panel build-panel"></aside>
+
+      <!-- Вестник Буквограда в левом нижнем углу -->
+      <section id="newspaper-panel" class="panel newspaper-panel"></section>
+
+      <!-- Компас и управление видом в правом нижнем углу -->
+      <section id="compass-panel" class="panel compass-panel"></section>
+
+      <!-- Панель сборки слова внизу посередине -->
+      <section id="word-panel" class="panel word-panel"></section>
+
+      <!-- Информационная панель справа сверху под верхней панелью -->
+      <aside id="info-panel" class="panel info-panel"></aside>
+
+      <!-- Контейнер для модальных окон -->
+      <div id="modal-root"></div>
+
+      <!-- Контейнер для всплывающих подсказок -->
+      <div id="tooltip-root"></div>
+    </div>
+  </div>
+
+  <!--
+    Основной модуль игры.
+    Он будет создан следующим этапом и объединит:
+    - конфигурацию;
+    - шину событий;
+    - игровой цикл;
+    - рендер;
+    - симуляцию;
+    - интерфейс.
+  -->
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>

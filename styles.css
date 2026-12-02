@@ -1,0 +1,1146 @@
+/* ============================================================
+   БУКВОГРАД
+   Модуль 2: базовые стили интерфейса
+   ============================================================ */
+
+/* ------------------------------------------------------------
+   1. Переменные темы
+   ------------------------------------------------------------ */
+
+:root {
+  /* Цвета по дизайн-документу */
+  --color-active-bg: #ffd34d;
+  --color-active-fg: #000000;
+
+  --color-inactive-bg: rgba(8, 12, 32, 0.92);
+  --color-inactive-bg-solid: #080c20;
+  --color-inactive-fg: #ffffff;
+
+  --color-border: #2c3a66;
+  --color-border-light: #3d4f88;
+
+  --color-danger: #ff6d6d;
+  --color-success: #7dff9b;
+  --color-warning: #ffd34d;
+  --color-muted: #aab4d8;
+
+  /* Панели */
+  --panel-radius: 14px;
+  --panel-padding: 10px;
+  --panel-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  --panel-backdrop: blur(6px);
+
+  /* Кнопки */
+  --btn-radius: 10px;
+  --btn-padding: 6px 10px;
+  --btn-padding-small: 4px 7px;
+
+  /* Отступы интерфейса */
+  --ui-gap: 10px;
+  --top-panel-height: 56px;
+
+  /* Шрифты */
+  --font-main: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  --font-mono: Consolas, "Courier New", monospace;
+
+  /* Z-index */
+  --z-canvas: 0;
+  --z-ui: 10;
+  --z-top-panel: 30;
+  --z-side-panels: 25;
+  --z-bottom-panels: 20;
+  --z-modal: 100;
+  --z-tooltip: 200;
+  --z-loading: 1000;
+}
+
+/* ------------------------------------------------------------
+   2. Сброс и базовые настройки страницы
+   ------------------------------------------------------------ */
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #050816;
+  color: var(--color-inactive-fg);
+  font-family: var(--font-main);
+  font-size: 15px;
+}
+
+body {
+  position: relative;
+}
+
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+  font-size: inherit;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+/* ------------------------------------------------------------
+   3. Корень приложения
+   ------------------------------------------------------------ */
+
+#app {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+/* ------------------------------------------------------------
+   4. Игровой холст
+   ------------------------------------------------------------ */
+
+#game-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  z-index: var(--z-canvas);
+  background: linear-gradient(180deg, #071022 0%, #050816 100%);
+}
+
+/* ------------------------------------------------------------
+   5. Стартовый экран / экран загрузки
+   ------------------------------------------------------------ */
+
+.screen {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  z-index: var(--z-loading);
+}
+
+.loading-screen {
+  background:
+    radial-gradient(circle at 50% 20%, rgba(69, 86, 160, 0.24), transparent 36%),
+    radial-gradient(circle at 80% 80%, rgba(255, 211, 77, 0.08), transparent 24%),
+    linear-gradient(180deg, #091026 0%, #050816 100%);
+}
+
+.logo {
+  font-size: 56px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  color: #ffffff;
+  text-shadow:
+    0 0 12px rgba(255, 211, 77, 0.35),
+    0 0 42px rgba(80, 110, 255, 0.22);
+  user-select: none;
+}
+
+.loading-text {
+  color: var(--color-muted);
+  font-size: 18px;
+  user-select: none;
+}
+
+.loading-bar {
+  width: min(460px, 80vw);
+  height: 16px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid var(--color-border);
+  overflow: hidden;
+  box-shadow: inset 0 1px 4px rgba(0, 0, 0, 0.35);
+}
+
+.loading-fill {
+  width: 0%;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #ffd34d 0%, #ffb800 100%);
+  transition: width 0.25s ease;
+}
+
+.loading-error {
+  max-width: min(640px, 90vw);
+  text-align: center;
+  color: var(--color-danger);
+  line-height: 1.4;
+}
+
+/* ------------------------------------------------------------
+   6. Корень интерфейса
+   ------------------------------------------------------------ */
+
+#ui-root {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-ui);
+  pointer-events: none;
+}
+
+/* Все панели по умолчанию делают интерактивными только сами себя */
+#ui-root .panel {
+  pointer-events: auto;
+  position: absolute;
+  background: var(--color-inactive-bg);
+  border: 1px solid var(--color-border);
+  border-radius: var(--panel-radius);
+  box-shadow: var(--panel-shadow);
+  backdrop-filter: var(--panel-backdrop);
+  color: var(--color-inactive-fg);
+  padding: var(--panel-padding);
+  user-select: none;
+}
+
+/* ------------------------------------------------------------
+   7. Общие утилиты
+   ------------------------------------------------------------ */
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.col {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.wrap {
+  flex-wrap: wrap;
+}
+
+.grow {
+  flex: 1;
+}
+
+.small {
+  font-size: 12px;
+}
+
+.muted {
+  color: var(--color-muted);
+}
+
+.yellow {
+  color: var(--color-active-bg);
+}
+
+.center {
+  text-align: center;
+}
+
+.scrollable {
+  overflow: auto;
+}
+
+.divider {
+  width: 1px;
+  align-self: stretch;
+  background: var(--color-border);
+  margin: 0 4px;
+}
+
+.hr {
+  width: 100%;
+  height: 1px;
+  background: var(--color-border);
+  margin: 6px 0;
+}
+
+/* ------------------------------------------------------------
+   8. Кнопки
+   ------------------------------------------------------------ */
+
+.btn,
+button {
+  appearance: none;
+  border: 1px solid var(--color-border);
+  background: var(--color-inactive-bg-solid);
+  color: var(--color-inactive-fg);
+  border-radius: var(--btn-radius);
+  padding: var(--btn-padding);
+  cursor: pointer;
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease,
+    border-color 0.15s ease,
+    transform 0.05s ease;
+  user-select: none;
+}
+
+.btn:hover,
+button:hover {
+  border-color: var(--color-border-light);
+}
+
+.btn:active,
+button:active {
+  transform: translateY(1px);
+}
+
+.btn.active,
+.btn.selected,
+button.active,
+button.selected {
+  background: var(--color-active-bg);
+  color: var(--color-active-fg);
+  border-color: rgba(0, 0, 0, 0.35);
+}
+
+.btn.small,
+button.small {
+  padding: var(--btn-padding-small);
+  border-radius: 8px;
+  font-size: 13px;
+}
+
+.btn.icon,
+button.icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 34px;
+  min-height: 34px;
+  padding: 4px;
+}
+
+.btn.danger,
+button.danger {
+  border-color: rgba(255, 109, 109, 0.55);
+}
+
+.btn:disabled,
+button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.btn:focus-visible,
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--color-active-bg);
+  outline-offset: 1px;
+}
+
+/* Специальные состояния звуковой кнопки по дизайн-документу */
+.sound-on {
+  background: var(--color-active-bg);
+  color: #000000;
+  border-color: rgba(0, 0, 0, 0.35);
+}
+
+.sound-off {
+  background: var(--color-inactive-bg-solid);
+  color: #ffffff;
+  border-color: var(--color-border);
+}
+
+/* ------------------------------------------------------------
+   9. Списки, строки данных, бейджи
+   ------------------------------------------------------------ */
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.list-item {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 10px;
+  padding: 7px 8px;
+}
+
+.list-item.active,
+.list-item.selected {
+  background: var(--color-active-bg);
+  color: var(--color-active-fg);
+  border-color: rgba(0, 0, 0, 0.35);
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 12px;
+}
+
+.badge.active {
+  background: var(--color-active-bg);
+  color: var(--color-active-fg);
+}
+
+.data-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 3px 0;
+}
+
+.data-label {
+  color: var(--color-muted);
+}
+
+.data-value {
+  color: var(--color-inactive-fg);
+  text-align: right;
+}
+
+/* ------------------------------------------------------------
+   10. Верхняя панель
+   ------------------------------------------------------------ */
+
+.top-panel {
+  top: var(--ui-gap);
+  left: var(--ui-gap);
+  right: var(--ui-gap);
+  min-height: var(--top-panel-height);
+  z-index: var(--z-top-panel);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 10px;
+  overflow: visible;
+}
+
+.top-panel .top-left,
+.top-panel .top-center,
+.top-panel .top-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 38px;
+}
+
+.top-panel .top-left {
+  flex: 0 0 auto;
+}
+
+.top-panel .top-center {
+  flex: 1 1 auto;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+
+.top-panel .top-right {
+  flex: 0 0 auto;
+  justify-content: flex-end;
+}
+
+.top-logo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  user-select: none;
+}
+
+.top-logo .logo-mark {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  background:
+    linear-gradient(135deg, rgba(255, 211, 77, 0.22), rgba(255, 211, 77, 0.06)),
+    var(--color-inactive-bg-solid);
+  border: 1px solid var(--color-border-light);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #000;
+  font-weight: 900;
+}
+
+.resource-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.resource-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  white-space: nowrap;
+}
+
+.resource-item .resource-icon {
+  opacity: 0.95;
+}
+
+.resource-item .resource-value {
+  font-weight: 700;
+}
+
+.time-control {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.time-label {
+  padding: 5px 8px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  white-space: nowrap;
+}
+
+.speed-buttons {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.quick-menu {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+/* ------------------------------------------------------------
+   11. Панель строительства
+   ------------------------------------------------------------ */
+
+.build-panel {
+  top: calc(var(--top-panel-height) + var(--ui-gap) * 2);
+  left: var(--ui-gap);
+  width: min(340px, calc(100vw - 20px));
+  max-height: calc(100vh - var(--top-panel-height) - 260px);
+  z-index: var(--z-side-panels);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow: hidden;
+}
+
+.build-panel .build-header {
+  font-weight: 700;
+}
+
+.build-panel .build-body {
+  display: flex;
+  gap: 10px;
+  min-height: 0;
+  flex: 1;
+}
+
+.build-categories {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 64px;
+  flex: 0 0 auto;
+}
+
+.build-category-btn {
+  width: 100%;
+  min-height: 52px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font-size: 12px;
+  line-height: 1.05;
+  padding: 6px 4px;
+}
+
+.build-category-btn .cat-icon {
+  font-size: 20px;
+}
+
+.build-items {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  align-content: start;
+}
+
+.build-item {
+  border: 1px solid var(--color-border);
+  background: rgba(255, 255, 255, 0.04);
+  border-radius: 12px;
+  padding: 8px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 76px;
+}
+
+.build-item:hover {
+  border-color: var(--color-border-light);
+}
+
+.build-item.active,
+.build-item.selected {
+  background: var(--color-active-bg);
+  color: var(--color-active-fg);
+  border-color: rgba(0, 0, 0, 0.35);
+}
+
+.build-item .build-item-name {
+  font-weight: 700;
+  font-size: 13px;
+  line-height: 1.15;
+}
+
+.build-item .build-item-meta {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  opacity: 0.9;
+}
+
+.build-item .build-item-desc {
+  font-size: 12px;
+  line-height: 1.2;
+  opacity: 0.82;
+}
+
+/* ------------------------------------------------------------
+   12. Информационная панель справа
+   ------------------------------------------------------------ */
+
+.info-panel {
+  top: calc(var(--top-panel-height) + var(--ui-gap) * 2);
+  right: var(--ui-gap);
+  width: min(360px, calc(100vw - 20px));
+  max-height: calc(100vh - var(--top-panel-height) - 260px);
+  z-index: var(--z-side-panels);
+  overflow: auto;
+}
+
+.info-panel .info-title {
+  font-size: 20px;
+  font-weight: 800;
+  margin-bottom: 8px;
+}
+
+.info-panel .info-subtitle {
+  color: var(--color-muted);
+  margin-bottom: 10px;
+  line-height: 1.25;
+}
+
+.info-portrait {
+  width: 72px;
+  height: 72px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 38px;
+  font-weight: 900;
+  flex: 0 0 auto;
+}
+
+.info-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+
+.info-section {
+  margin-top: 12px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.info-section-title {
+  font-weight: 700;
+  margin-bottom: 6px;
+}
+
+/* ------------------------------------------------------------
+   13. Панель сборки слова / печатного станка
+   ------------------------------------------------------------ */
+
+.word-panel {
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: var(--ui-gap);
+  width: min(780px, calc(100vw - 430px));
+  min-width: 320px;
+  z-index: var(--z-bottom-panels);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.word-panel .word-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.word-panel .word-title {
+  font-weight: 800;
+}
+
+.word-panel .word-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.word-orders {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+}
+
+.word-order {
+  min-width: 150px;
+  border: 1px solid var(--color-border);
+  background: rgba(255, 255, 255, 0.04);
+  border-radius: 12px;
+  padding: 8px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.word-order:hover {
+  border-color: var(--color-border-light);
+}
+
+.word-order.active,
+.word-order.selected {
+  background: var(--color-active-bg);
+  color: var(--color-active-fg);
+  border-color: rgba(0, 0, 0, 0.35);
+}
+
+.word-order.word-day {
+  box-shadow: 0 0 0 1px rgba(255, 211, 77, 0.45);
+}
+
+.word-order .word-text {
+  font-weight: 900;
+  letter-spacing: 0.05em;
+  font-size: 18px;
+}
+
+.word-order .word-meta {
+  font-size: 12px;
+  opacity: 0.85;
+}
+
+.word-progress {
+  height: 10px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.word-progress-fill {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, #ffd34d, #ffb800);
+}
+
+/* ------------------------------------------------------------
+   14. Вестник Буквограда
+   ------------------------------------------------------------ */
+
+.newspaper-panel {
+  left: var(--ui-gap);
+  bottom: var(--ui-gap);
+  width: min(360px, calc(100vw - 20px));
+  height: 190px;
+  z-index: var(--z-bottom-panels);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow: hidden;
+}
+
+.newspaper-panel .newspaper-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-weight: 800;
+}
+
+.newspaper-list {
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 0;
+  flex: 1;
+}
+
+.news-item {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 10px;
+  padding: 6px 8px;
+  line-height: 1.25;
+}
+
+.news-item .news-time {
+  color: var(--color-muted);
+  font-size: 12px;
+}
+
+.news-item .news-text {
+  margin-top: 2px;
+}
+
+.news-item.news-important {
+  border-color: rgba(255, 211, 77, 0.45);
+}
+
+.news-item.news-danger {
+  border-color: rgba(255, 109, 109, 0.5);
+}
+
+/* ------------------------------------------------------------
+   15. Компас и управление видом
+   ------------------------------------------------------------ */
+
+.compass-panel {
+  right: var(--ui-gap);
+  bottom: var(--ui-gap);
+  width: 132px;
+  z-index: var(--z-bottom-panels);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.compass {
+  width: 84px;
+  height: 84px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.55);
+  position: relative;
+  background:
+    radial-gradient(circle at center, rgba(255,255,255,0.10) 0 2px, transparent 2px),
+    linear-gradient(0deg, transparent calc(50% - 1px), rgba(255,255,255,0.35) calc(50% - 1px), rgba(255,255,255,0.35) calc(50% + 1px), transparent calc(50% + 1px)),
+    linear-gradient(90deg, transparent calc(50% - 1px), rgba(255,255,255,0.35) calc(50% - 1px), rgba(255,255,255,0.35) calc(50% + 1px), transparent calc(50% + 1px));
+}
+
+.compass-label {
+  position: absolute;
+  font-size: 12px;
+  font-weight: 700;
+  color: #ffffff;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
+}
+
+.compass-label.north {
+  top: 4px;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.compass-label.south {
+  bottom: 4px;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.compass-label.west {
+  left: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.compass-label.east {
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.view-controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+/* ------------------------------------------------------------
+   16. Модальные окна
+   ------------------------------------------------------------ */
+
+#modal-root {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  pointer-events: auto;
+  background: rgba(0, 0, 0, 0.55);
+}
+
+#modal-root.open {
+  display: flex;
+}
+
+.modal {
+  width: min(680px, calc(100vw - 30px));
+  max-height: calc(100vh - 60px);
+  overflow: auto;
+  background: var(--color-inactive-bg);
+  border: 1px solid var(--color-border);
+  border-radius: 18px;
+  box-shadow: var(--panel-shadow);
+  padding: 16px;
+}
+
+.modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.modal-title {
+  font-size: 24px;
+  font-weight: 900;
+}
+
+.modal-body {
+  line-height: 1.35;
+}
+
+.modal-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+/* ------------------------------------------------------------
+   17. Подсказки
+   ------------------------------------------------------------ */
+
+#tooltip-root {
+  position: fixed;
+  z-index: var(--z-tooltip);
+  pointer-events: none;
+}
+
+.tooltip {
+  position: fixed;
+  max-width: 280px;
+  background: rgba(5, 8, 22, 0.96);
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  padding: 8px 10px;
+  color: #fff;
+  box-shadow: var(--panel-shadow);
+  line-height: 1.25;
+}
+
+/* ------------------------------------------------------------
+   18. Формы и поля
+   ------------------------------------------------------------ */
+
+input,
+select,
+textarea {
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--color-inactive-fg);
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  padding: 6px 8px;
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: rgba(255, 255, 255, 0.35);
+}
+
+label {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.checkbox-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.checkbox-row input {
+  width: 16px;
+  height: 16px;
+}
+
+/* ------------------------------------------------------------
+   19. Скроллбары
+   ------------------------------------------------------------ */
+
+.panel::-webkit-scrollbar,
+.build-items::-webkit-scrollbar,
+.newspaper-list::-webkit-scrollbar,
+.word-orders::-webkit-scrollbar,
+.modal::-webkit-scrollbar,
+.info-panel::-webkit-scrollbar {
+  width: 9px;
+  height: 9px;
+}
+
+.panel::-webkit-scrollbar-track,
+.build-items::-webkit-scrollbar-track,
+.newspaper-list::-webkit-scrollbar-track,
+.word-orders::-webkit-scrollbar-track,
+.modal::-webkit-scrollbar-track,
+.info-panel::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.panel::-webkit-scrollbar-thumb,
+.build-items::-webkit-scrollbar-thumb,
+.newspaper-list::-webkit-scrollbar-thumb,
+.word-orders::-webkit-scrollbar-thumb,
+.modal::-webkit-scrollbar-thumb,
+.info-panel::-webkit-scrollbar-thumb {
+  background: var(--color-border);
+  border-radius: 999px;
+}
+
+.panel::-webkit-scrollbar-thumb:hover,
+.build-items::-webkit-scrollbar-thumb:hover,
+.newspaper-list::-webkit-scrollbar-thumb:hover,
+.word-orders::-webkit-scrollbar-thumb:hover,
+.modal::-webkit-scrollbar-thumb:hover,
+.info-panel::-webkit-scrollbar-thumb:hover {
+  background: var(--color-border-light);
+}
+
+/* ------------------------------------------------------------
+   20. Адаптивность
+   ------------------------------------------------------------ */
+
+@media (max-width: 1200px) {
+  .word-panel {
+    width: min(620px, calc(100vw - 460px));
+  }
+
+  .info-panel,
+  .newspaper-panel {
+    width: min(320px, calc(100vw - 20px));
+  }
+}
+
+@media (max-width: 980px) {
+  .top-panel {
+    flex-wrap: wrap;
+    align-items: flex-start;
+  }
+
+  .top-panel .top-center {
+    order: 3;
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  .build-panel {
+    width: min(300px, calc(100vw - 20px));
+    max-height: 42vh;
+  }
+
+  .info-panel {
+    width: min(300px, calc(100vw - 20px));
+    max-height: 38vh;
+  }
+
+  .word-panel {
+    left: 320px;
+    right: 150px;
+    transform: none;
+    width: auto;
+    min-width: 260px;
+  }
+
+  .newspaper-panel {
+    width: min(300px, calc(100vw - 20px));
+    height: 160px;
+  }
+}
+
+@media (max-width: 760px) {
+  .build-panel {
+    width: calc(100vw - 20px);
+    max-height: 34vh;
+  }
+
+  .info-panel {
+    width: calc(100vw - 20px);
+    top: auto;
+    bottom: 210px;
+    max-height: 28vh;
+  }
+
+  .word-panel {
+    left: 10px;
+    right: 150px;
+    width: auto;
+  }
+
+  .newspaper-panel {
+    width: calc(100vw - 170px);
+  }
+
+  .logo {
+    font-size: 36px;
+  }
+}
