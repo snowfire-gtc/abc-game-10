@@ -41,6 +41,16 @@ export const ORDER_STATE = Object.freeze({
 });
 
 /**
+ * Состояния задания печати.
+ */
+export const PRINT_JOB_STATE = Object.freeze({
+  ASSIGNING: "assigning",
+  PRINTING: "printing",
+  COMPLETED: "completed",
+  FAILED: "failed"
+});
+
+/**
  * Состояния печатных станков.
  */
 export const STATION_STATE = Object.freeze({
