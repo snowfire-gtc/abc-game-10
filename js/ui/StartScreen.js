@@ -6,7 +6,7 @@
 
 import CONFIG from "../config.js";
 import { EventBus } from "../core/EventBus.js";
-import { EVENTS } from "../core/EventNames.js";
+import EVENTS from "../core/EventNames.js";
 import TimeManager from "../core/TimeManager.js";
 import SaveManager from "../core/SaveManager.js";
 
@@ -26,79 +26,19 @@ import RabbitSystem from "../entities/RabbitSystem.js";
 import TransportSystem from "../transport/TransportSystem.js";
 import DisasterSystem from "../city/DisasterSystem.js";
 
-/**
- * Порядок трудностей в меню.
- *
- * @type {Array<string>}
- */
 const DIFFICULTY_ORDER = ["sandbox", "normal", "hardcore"];
 
-/**
- * StartScreen — стартовое меню игры.
- */
 class StartScreenClass {
   constructor() {
-    /**
-     * Флаг инициализации.
-     *
-     * @type {boolean}
-     */
     this.initialized = false;
-
-    /**
-     * Выбранная сложность.
-     *
-     * @type {string}
-     */
     this.difficultyId = "normal";
-
-    /**
-     * Идёт ли основание или восстановление города.
-     *
-     * @type {boolean}
-     */
     this.busy = false;
-
-    /**
-     * Ссылки на элементы меню.
-     *
-     * @type {object}
-     */
     this.elements = {};
-
-    /**
-     * Кнопки выбора сложности.
-     *
-     * @type {Map<string, HTMLElement>}
-     */
     this.difficultyButtons = new Map();
-
-    /**
-     * Зарегистрированы ли базовые провайдеры сохранения.
-     *
-     * @private
-     * @type {boolean}
-     */
     this._coreProvidersRegistered = false;
-
-    /**
-     * Внешние обработчики, которые может задать bootstrap.
-     *
-     * @private
-     * @type {object}
-     */
     this._handlers = {};
   }
 
-  // ==========================================================
-  // Инициализация
-  // ==========================================================
-
-  /**
-   * Инициализация стартового меню.
-   *
-   * @returns {boolean}
-   */
   init() {
     if (this.initialized) {
       return true;
@@ -129,25 +69,10 @@ class StartScreenClass {
     return true;
   }
 
-  /**
-   * Задать внешние обработчики основания и восстановления.
-   *
-   * Bootstrap может переопределить стандартное поведение.
-   *
-   * @param {{foundCity?:Function, restoreCity?:Function}} handlers
-   */
-  setHandlers(handlers = {}) {
+  setHandlers(handlers) {
     this._handlers = handlers || {};
   }
 
-  /**
-   * Регистрация базовых провайдеров сохранения.
-   *
-   * Порядок приоритетов важен:
-   * карта → здания → сущности → время → экономика → остальные системы.
-   *
-   * @private
-   */
   _registerCoreSaveProviders() {
     if (this._coreProvidersRegistered) {
       return;
@@ -178,10 +103,7 @@ class StartScreenClass {
         deserialize: (data) => EntityManager.deserialize(data),
         getSummary: () => {
           const population = LetterSystem.getPopulationSummary();
-
-          return {
-            residents: population.active
-          };
+          return { residents: population.active };
         }
       },
       { priority: 120 }
@@ -199,22 +121,8 @@ class StartScreenClass {
     this._coreProvidersRegistered = true;
   }
 
-  // ==========================================================
-  // Построение меню
-  // ==========================================================
-
-  /**
-   * Построить стартовое меню.
-   *
-   * @private
-   * @param {HTMLElement} container
-   */
   _build(container) {
     clearElement(container);
-
-    // --------------------------------------------------------
-    // Логотип и название
-    // --------------------------------------------------------
 
     const logo = createElement(
       "div",
@@ -233,24 +141,16 @@ class StartScreenClass {
       text: "Город живого алфавита · градостроительный симулятор"
     });
 
-    // --------------------------------------------------------
-    // Состояние сохранённого города
-    // --------------------------------------------------------
-
     this.elements.saveCard = createElement("div", {
       style: {
-        background: CONFIG.COLORS.inactiveBgRgba,
-        border: `1px solid ${CONFIG.COLORS.panelBorder}`,
+        background: "rgba(255,255,255,0.04)",
+        border: "1px solid rgba(255,255,255,0.12)",
         borderRadius: "14px",
         padding: "12px 14px",
         minWidth: "min(460px, 86vw)",
         boxShadow: "0 8px 24px rgba(0,0,0,0.35)"
       }
     });
-
-    // --------------------------------------------------------
-    // Выбор сложности
-    // --------------------------------------------------------
 
     this.difficultyButtons.clear();
 
@@ -296,10 +196,6 @@ class StartScreenClass {
       ]
     );
 
-    // --------------------------------------------------------
-    // Кнопки действий
-    // --------------------------------------------------------
-
     this.elements.foundButton = UIManager.createButton({
       label: CONFIG.START_MENU.buttons.foundCity,
       active: true,
@@ -319,10 +215,6 @@ class StartScreenClass {
       },
       [this.elements.foundButton, this.elements.restoreButton]
     );
-
-    // --------------------------------------------------------
-    // Прогресс загрузки
-    // --------------------------------------------------------
 
     this.elements.progressText = createElement("div", {
       className: "loading-text",
@@ -344,13 +236,9 @@ class StartScreenClass {
 
     this.elements.error.hidden = true;
 
-    // --------------------------------------------------------
-    // Версия
-    // --------------------------------------------------------
-
     const version = createElement("div", {
       className: "muted small",
-      text: `Версия ${CONFIG.VERSION}`
+      text: "Версия " + CONFIG.VERSION
     });
 
     container.appendChild(logo);
@@ -363,20 +251,11 @@ class StartScreenClass {
     container.appendChild(this.elements.error);
     container.appendChild(version);
 
-    // Переназначаем ссылки UIManager на новые узлы прогресса,
-    // чтобы setLoadingProgress работал с актуальным прогресс-баром.
     UIManager.containers.loadingText = this.elements.progressText;
     UIManager.containers.loadingFill = this.elements.progressFill;
     UIManager.containers.loadingError = this.elements.error;
   }
 
-  /**
-   * Создать логотип: буквы АБ внутри шестиугольника.
-   *
-   * @private
-   * @param {number} size
-   * @returns {SVGElement}
-   */
   _createLogo(size) {
     const ns = "http://www.w3.org/2000/svg";
 
@@ -418,7 +297,6 @@ class StartScreenClass {
     hexagon.setAttribute("stroke-width", "2");
     svg.appendChild(hexagon);
 
-    // Общая грань: правая наклонная палка "А" и левая вертикальная "Б".
     const sharedEdge = document.createElementNS(ns, "path");
     sharedEdge.setAttribute("d", "M30 17 L34 47");
     sharedEdge.setAttribute("stroke", "#000000");
@@ -450,13 +328,6 @@ class StartScreenClass {
     return svg;
   }
 
-  // ==========================================================
-  // Состояние сохранения
-  // ==========================================================
-
-  /**
-   * Обновить карточку сохранённого города.
-   */
   refreshSaveInfo() {
     if (!this.elements.saveCard) {
       return;
@@ -474,7 +345,9 @@ class StartScreenClass {
         })
       );
 
-      this.elements.restoreButton.disabled = true;
+      if (this.elements.restoreButton) {
+        this.elements.restoreButton.disabled = true;
+      }
 
       return;
     }
@@ -501,14 +374,14 @@ class StartScreenClass {
       },
       [
         createElement("strong", { text: "Сохранённый город" }),
-        UIManager.createBadge(`v${info.version || CONFIG.VERSION}`, true)
+        UIManager.createBadge("v" + (info.version || CONFIG.VERSION), true)
       ]
     );
 
     const rows = UIManager.createDataBlock([
       { label: "Жителей", value: UIManager.formatNumber(residents) },
       { label: "Слов собрано", value: UIManager.formatNumber(words) },
-      { label: "Токенов", value: `${tokensText}₮` }
+      { label: "Токенов", value: tokensText + "₮" }
     ]);
 
     this.elements.saveCard.appendChild(title);
@@ -521,24 +394,17 @@ class StartScreenClass {
         this.elements.saveCard.appendChild(
           createElement("div", {
             className: "muted small",
-            text: `Сохранено: ${date.toLocaleString("ru-RU")}`
+            text: "Сохранено: " + date.toLocaleString("ru-RU")
           })
         );
       }
     }
 
-    this.elements.restoreButton.disabled = this.busy;
+    if (this.elements.restoreButton) {
+      this.elements.restoreButton.disabled = this.busy;
+    }
   }
 
-  // ==========================================================
-  // Сложность
-  // ==========================================================
-
-  /**
-   * Выбрать сложность.
-   *
-   * @param {string} difficultyId
-   */
   selectDifficulty(difficultyId) {
     if (this.busy) {
       return;
@@ -561,11 +427,6 @@ class StartScreenClass {
     });
   }
 
-  /**
-   * Обновить кнопки сложности.
-   *
-   * @private
-   */
   _updateDifficultyButtons() {
     for (const [id, button] of this.difficultyButtons.entries()) {
       UIManager.setActive(button, id === this.difficultyId);
@@ -573,33 +434,20 @@ class StartScreenClass {
 
     const difficulty = CONFIG.START_MENU.difficulties[this.difficultyId];
 
-    this.elements.difficultyHint.textContent = difficulty
-      ? difficulty.description
-      : "";
+    if (this.elements.difficultyHint) {
+      this.elements.difficultyHint.textContent = difficulty
+        ? difficulty.description
+        : "";
+    }
   }
 
-  // ==========================================================
-  // Показ и скрытие меню
-  // ==========================================================
-
-  /**
-   * Показать стартовое меню.
-   */
-   /**
-   * Показать стартовое меню.
-   */
   show() {
     UIManager.showLoading();
 
     this.busy = false;
 
-    // Безопасно управляем состоянием кнопок.
     if (this.elements.foundButton) {
       this.elements.foundButton.disabled = false;
-    }
-
-    if (this.elements.restoreButton) {
-      this.elements.restoreButton.disabled = !SaveManager.hasSave();
     }
 
     if (this.elements.error) {
@@ -624,22 +472,12 @@ class StartScreenClass {
     });
   }
 
-  /**
-   * Скрыть стартовое меню и показать интерфейс города.
-   */
   hide() {
     UIManager.showUI();
 
     EventBus.emit(EVENTS.START_MENU.CLOSED, {});
   }
 
-  // ==========================================================
-  // Основание города
-  // ==========================================================
-
-  /**
-   * Основать новый город.
-   */
   foundCity() {
     if (this.busy) {
       return;
@@ -654,74 +492,71 @@ class StartScreenClass {
       return;
     }
 
-    this._runSequence(
-      [
-        {
-          label: "Подготовка города…",
-          action: () => {
-            EventBus.emit(EVENTS.GAME.RESET_REQUESTED, {
-              difficulty: this.difficultyId
-            });
+    const difficultyId = this.difficultyId;
 
-            EconomySystem.resetForNewGame(this.difficultyId);
-            DisasterSystem.setDifficulty(this.difficultyId);
-          }
-        },
-        {
-          label: "Генерация карты, реки и кварталов…",
-          action: () => {
-            TimeManager.reset();
-            WorldGenerator.generate();
-          }
-        },
-        {
-          label: "Проверка входов, станков и маршрутов…",
-          action: () => {
-            const routes = TransportSystem.getAllRoutes();
-            const rabbits = RabbitSystem.getActiveRabbits();
+    const steps = [
+      {
+        label: "Подготовка города…",
+        action: () => {
+          EventBus.emit(EVENTS.GAME.RESET_REQUESTED, {
+            difficulty: difficultyId
+          });
 
-            console.info(
-              `[StartScreen] Город основан: маршрутов ${routes.length}, ` +
-                `кроликов ${rabbits.length}`
-            );
-          }
-        },
-        {
-          label: "Запуск симуляции…",
-          action: () => {
-            SaveManager.save({ manual: true });
-
-            EventBus.emit(EVENTS.GAME.NEW_CITY_FOUNDED, {
-              difficulty: this.difficultyId
-            });
-
-            EventBus.emit(EVENTS.GAME.STARTED, {
-              difficulty: this.difficultyId,
-              restored: false
-            });
-          }
+          EconomySystem.resetForNewGame(difficultyId);
+          DisasterSystem.setDifficulty(difficultyId);
         }
-      ],
-      () => {
-        this.hide();
+      },
+      {
+        label: "Генерация карты, реки и кварталов…",
+        action: () => {
+          TimeManager.reset();
+          WorldGenerator.generate();
+        }
+      },
+      {
+        label: "Проверка входов, станков и маршрутов…",
+        action: () => {
+          const routes = TransportSystem.getAllRoutes();
+          const rabbits = RabbitSystem.getActiveRabbits();
 
-        UIManager.notify(
-          `Буквоград основан · сложность: ` +
-            `${CONFIG.START_MENU.difficulties[this.difficultyId].label}`,
-          "success",
-          4
-        );
+          console.info(
+            "[StartScreen] Город основан: маршрутов " + routes.length +
+            ", кроликов " + rabbits.length
+          );
+        }
+      },
+      {
+        label: "Запуск симуляции…",
+        action: () => {
+          SaveManager.save({ manual: true });
+
+          EventBus.emit(EVENTS.GAME.NEW_CITY_FOUNDED, {
+            difficulty: difficultyId
+          });
+
+          EventBus.emit(EVENTS.GAME.STARTED, {
+            difficulty: difficultyId,
+            restored: false
+          });
+        }
       }
-    );
+    ];
+
+    this._runSequence(steps, () => {
+      this.hide();
+
+      const label = CONFIG.START_MENU.difficulties[difficultyId]
+        ? CONFIG.START_MENU.difficulties[difficultyId].label
+        : difficultyId;
+
+      UIManager.notify(
+        "Буквоград основан · сложность: " + label,
+        "success",
+        4
+      );
+    });
   }
 
-  // ==========================================================
-  // Восстановление города
-  // ==========================================================
-
-  /**
-   * Восстановить сохранённый город.
-   */
   restoreCity() {
     if (this.busy) {
       return;
@@ -740,69 +575,55 @@ class StartScreenClass {
       return;
     }
 
-    let loaded = false;
+    const steps = [
+      {
+        label: "Чтение сохранения…",
+        action: () => {
+          this._registerCoreSaveProviders();
+        }
+      },
+      {
+        label: "Восстановление карты, зданий и жителей…",
+        action: () => {
+          const loaded = SaveManager.load();
 
-    this._runSequence(
-      [
-        {
-          label: "Чтение сохранения…",
-          action: () => {
-            this._registerCoreSaveProviders();
-          }
-        },
-        {
-          label: "Восстановление карты, зданий и жителей…",
-          action: () => {
-            loaded = SaveManager.load();
-
-            if (!loaded) {
-              throw new Error("Не удалось прочитать сохранение");
-            }
-          }
-        },
-        {
-          label: "Запуск симуляции…",
-          action: () => {
-            const population = LetterSystem.getPopulationSummary();
-            const routes = TransportSystem.getAllRoutes();
-
-            EventBus.emit(EVENTS.GAME.CITY_RESTORED, {
-              residents: population.active,
-              routes: routes.length
-            });
-
-            EventBus.emit(EVENTS.GAME.STARTED, {
-              difficulty: this.difficultyId,
-              restored: true
-            });
+          if (!loaded) {
+            throw new Error("Не удалось прочитать сохранение");
           }
         }
-      ],
-      () => {
-        this.hide();
+      },
+      {
+        label: "Запуск симуляции…",
+        action: () => {
+          const population = LetterSystem.getPopulationSummary();
+          const routes = TransportSystem.getAllRoutes();
 
-        const population = LetterSystem.getPopulationSummary();
+          EventBus.emit(EVENTS.GAME.CITY_RESTORED, {
+            residents: population.active,
+            routes: routes.length
+          });
 
-        UIManager.notify(
-          `Город восстановлен: жителей ${population.active}`,
-          "success",
-          4
-        );
+          EventBus.emit(EVENTS.GAME.STARTED, {
+            difficulty: this.difficultyId,
+            restored: true
+          });
+        }
       }
-    );
+    ];
+
+    this._runSequence(steps, () => {
+      this.hide();
+
+      const population = LetterSystem.getPopulationSummary();
+
+      UIManager.notify(
+        "Город восстановлен: жителей " + population.active,
+        "success",
+        4
+      );
+    });
   }
 
-  // ==========================================================
-  // Последовательность с прогрессом
-  // ==========================================================
-
-  /**
-   * Выполнить последовательность шагов с прогресс-баром.
-   *
-   * @private
-   * @param {Array<{label:string, action:Function}>} steps
-   * @param {Function} onComplete
-   */
   _runSequence(steps, onComplete) {
     this.busy = true;
 
@@ -863,70 +684,9 @@ class StartScreenClass {
         }
       }
 
-      UIManager.showLoadingError(
-        `Ошибка: ${error && error.message ? error.message : error}`
-      );
+      const message = error && error.message ? error.message : String(error);
 
-      UIManager.setLoadingText("Не удалось запустить город");
-
-      EventBus.emit(EVENTS.APP.ERROR, {
-        module: "StartScreen",
-        error: String(error)
-      });
-    };
-
-    const runNext = () => {
-      if (index >= steps.length) {
-        UIManager.setLoadingProgress(1);
-        finish();
-        return;
-      }
-
-      const step = steps[index];
-
-      UIManager.setLoadingText(step.label);
-      UIManager.setLoadingProgress(index / steps.length);
-
-      EventBus.emit(EVENTS.START_MENU.PROGRESS_UPDATED, {
-        step: index,
-        total: steps.length,
-        label: step.label
-      });
-
-      window.setTimeout(() => {
-        try {
-          step.action();
-        } catch (error) {
-          console.error("[StartScreen] Ошибка шага запуска:", error);
-          fail(error);
-          return;
-        }
-
-        index += 1;
-
-        UIManager.setLoadingProgress(index / steps.length);
-
-        window.setTimeout(runNext, 60);
-      }, 40);
-    };
-
-    runNext();
-  }
-
-    const fail = (error) => {
-      this.busy = false;
-
-      this.elements.foundButton.disabled = false;
-      this.elements.restoreButton.disabled = !SaveManager.hasSave();
-
-      for (const button of this.difficultyButtons.values()) {
-        button.disabled = false;
-      }
-
-      UIManager.showLoadingError(
-        `Ошибка: ${error && error.message ? error.message : error}`
-      );
-
+      UIManager.showLoadingError("Ошибка: " + message);
       UIManager.setLoadingText("Не удалось запустить город");
 
       EventBus.emit(EVENTS.APP.ERROR, {
@@ -974,9 +734,6 @@ class StartScreenClass {
   }
 }
 
-/**
- * Единый экземпляр стартового меню.
- */
 export const StartScreen = new StartScreenClass();
 
 export default StartScreen;
