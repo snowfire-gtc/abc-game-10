@@ -1012,28 +1012,26 @@ class WorldViewClass {
     this._rain.geometry.attributes.position.needsUpdate = true;
   }
 
-   _updateDynamicProps() {
+    _updateDynamicProps() {
     // Безопасно получаем станции типографии.
     let stations = [];
 
     try {
       // Проверяем существование модуля и метода.
       if (
-        PrintingSystem &&
-        typeof PrintingSystem === "object" &&
-        typeof PrintingSystem.getPanelState === "function"
+        typeof PrintingSystem !== "undefined" &&
+        PrintingSystem !== null
       ) {
-        const panelState = PrintingSystem.getPanelState();
+        if (typeof PrintingSystem.getPanelState === "function") {
+          const panelState = PrintingSystem.getPanelState();
 
-        if (panelState && Array.isArray(panelState.stations)) {
-          stations = panelState.stations;
+          if (panelState && Array.isArray(panelState.stations)) {
+            stations = panelState.stations;
+          }
+        } else if (Array.isArray(PrintingSystem.stations)) {
+          // Запасной вариант: прямой доступ к массиву станков.
+          stations = PrintingSystem.stations;
         }
-      } else if (
-        PrintingSystem &&
-        Array.isArray(PrintingSystem.stations)
-      ) {
-        // Запасной вариант: прямой доступ к массиву станков.
-        stations = PrintingSystem.stations;
       }
     } catch (error) {
       // Игнорируем ошибки — просто работаем без станций.
@@ -1059,7 +1057,8 @@ class WorldViewClass {
 
     try {
       if (
-        TrafficSystem &&
+        typeof TrafficSystem !== "undefined" &&
+        TrafficSystem !== null &&
         typeof TrafficSystem.getTrafficLightStates === "function"
       ) {
         const result = TrafficSystem.getTrafficLightStates();
@@ -1145,7 +1144,30 @@ class WorldViewClass {
     this._windowGlowTimer = 0;
 
     const sky = CelestialSystem.getSkyState();
-    const printing = Boolean(PrintingSystem.getPanelState().activeJob);
+
+    // Безопасно получаем статус печати.
+    let printing = false;
+
+    try {
+      if (
+        typeof PrintingSystem !== "undefined" &&
+        PrintingSystem !== null
+      ) {
+        if (typeof PrintingSystem.getPanelState === "function") {
+          const panelState = PrintingSystem.getPanelState();
+          printing = Boolean(panelState && panelState.activeJob);
+        } else if (Array.isArray(PrintingSystem.jobs)) {
+          // Запасной вариант: проверяем активные задания напрямую.
+          printing = PrintingSystem.jobs.some(
+            (job) =>
+              job &&
+              (job.status === "assigning" || job.status === "printing")
+          );
+        }
+      }
+    } catch (error) {
+      // Игнорируем.
+    }
 
     for (const view of this.buildingViews.values()) {
       const building = view.building;
