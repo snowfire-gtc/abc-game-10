@@ -19,24 +19,24 @@ export const CONFIG = {
   DEBUG: false,
 
   // Основной холст
-  CANVAS_ID: "game-canvas",
+  CANVAS_ID: "gameCanvas",
 
   // Идентификаторы UI-контейнеров из index.html
   UI_IDS: {
     app: "app",
-    loadingScreen: "loading-screen",
-    loadingText: "loading-text",
-    loadingFill: "loading-fill",
-    loadingError: "loading-error",
-    uiRoot: "ui-root",
-    topPanel: "top-panel",
-    buildPanel: "build-panel",
-    newspaperPanel: "newspaper-panel",
-    compassPanel: "compass-panel",
-    wordPanel: "word-panel",
-    infoPanel: "info-panel",
-    modalRoot: "modal-root",
-    tooltipRoot: "tooltip-root"
+    loadingScreen: "loadingScreen",
+    loadingText: "loadingText",
+    loadingFill: "loadingFill",
+    loadingError: "loadingError",
+    uiRoot: "uiRoot",
+    topPanel: "topPanel",
+    buildPanel: "buildPanel",
+    newspaperPanel: "newspaperPanel",
+    compassPanel: "compassPanel",
+    wordPanel: "wordPanel",
+    infoPanel: "infoPanel",
+    modalRoot: "modalRoot",
+    tooltipRoot: "tooltipRoot"
   },
 
   // Цвета интерфейса по дизайн-документу
