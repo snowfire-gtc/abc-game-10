@@ -1,130 +1,62 @@
 // ============================================================
 // БУКВОГРАД
-// Модуль 18: система букв
+// Система букв: стартовый состав 3 согласных + 2 гласных
 // Файл: js/letters/LetterSystem.js
 // ============================================================
 
 import CONFIG from "../config.js";
 import { EventBus } from "../core/EventBus.js";
 import { EVENTS } from "../core/EventNames.js";
-import {
-  EntityManager,
-  ENTITY_CATEGORY
-} from "../entities/EntityManager.js";
-import Letter, {
-  LETTER_STATE,
-  LETTER_LIFE_STAGE
-} from "./Letter.js";
+import { EntityManager, ENTITY_CATEGORY } from "../entities/EntityManager.js";
+import Letter, { LETTER_STATE, LETTER_LIFE_STAGE } from "./Letter.js";
 
 /**
- * Стартовые роли букв.
+ * Стартовый состав: 3 согласных и 2 гласных.
  *
- * По дизайн-документу стартует 7 букв.
- * Для осмысленного старта удобно иметь:
- * - рабочих букв для типографии;
- * - нескольких взрослых без работы;
- * - школьника;
- * - ребёнка из детского сада.
+ * Из этих букв собираются настоящие двубуквенные слова:
+ * ДА, ДО, НА, НО, ОТ, ТО, ТА, ОН.
  */
-const START_LETTER_ROLES = [
-  "worker",
-  "worker",
-  "adult",
-  "adult",
-  "adult",
-  "school",
-  "kindergarten"
-];
+const START_CONSONANTS = ["Д", "Т", "Н"];
+const START_VOWELS = ["А", "О"];
 
-/**
- * LetterSystem управляет жизненным циклом букв на уровне города.
- *
- * Он не принимает поведенческие решения - этим занимается LetterBrain.
- * Здесь находятся вопросы:
- * - создания;
- * - взросления;
- * - смерти;
- * - стартового распределения;
- * - статистики.
- */
 class LetterSystemClass {
   constructor() {
-    /**
-     * Флаг инициализации.
-     *
-     * @type {boolean}
-     */
     this.initialized = false;
-
-    /**
-     * Была ли уже создана стартовая популяция.
-     *
-     * @type {boolean}
-     */
     this.startPopulationSpawned = false;
 
     this._init();
   }
 
-  /**
-   * Инициализация системы букв.
-   *
-   * @private
-   */
   _init() {
     if (this.initialized) {
       return;
     }
 
-    // Фабрика для восстановления букв из сохранения.
-    EntityManager.registerFactory("letter", (data) => {
-      return Letter.fromData(data);
-    });
+    EntityManager.registerFactory("letter", (data) => Letter.fromData(data));
 
     this._bindEvents();
 
     this.initialized = true;
   }
 
-  /**
-   * Подписка на события.
-   *
-   * @private
-   */
   _bindEvents() {
-    // После генерации мира создаём стартовых букв.
     EventBus.on(EVENTS.WORLD.GENERATED, (summary) => {
       this.onWorldGenerated(summary);
     });
 
-    // Каждый игровой день буквы взрослеют.
     EventBus.on(EVENTS.TIME.DAY_CHANGED, () => {
       this.onDayChanged();
     });
   }
 
-  /**
-   * Обработчик генерации мира.
-   *
-   * @param {object} summary
-   */
   onWorldGenerated(summary) {
-    // Если мир генерируется заново, очищаем старых букв.
     this.clearAllLetters();
-
     this.spawnStartPopulation(summary);
-
     this.startPopulationSpawned = true;
   }
 
-  /**
-   * Удалить всех букв.
-   * Используется при сбросе города.
-   */
   clearAllLetters() {
-    const letters = EntityManager.getEntitiesByCategory(
-      ENTITY_CATEGORY.LETTER
-    );
+    const letters = EntityManager.getEntitiesByCategory(ENTITY_CATEGORY.LETTER);
 
     for (const letter of letters) {
       EntityManager.removeEntity(letter.id);
@@ -134,17 +66,18 @@ class LetterSystemClass {
   }
 
   /**
-   * Создать стартовую популяцию букв.
-   *
-   * @param {object} summary - сводка из WorldGenerator
+   * Стартовая популяция: ровно 3 согласных и 2 гласных.
    */
   spawnStartPopulation(summary) {
-    const count = CONFIG.START.letters;
+    const composition = this._getComposition();
+
+    const chars = [
+      ...composition.consonants.slice(0, composition.consonantCount),
+      ...composition.vowels.slice(0, composition.vowelCount)
+    ];
 
     const spawns =
-      summary && Array.isArray(summary.letterSpawns)
-        ? summary.letterSpawns
-        : [];
+      summary && Array.isArray(summary.letterSpawns) ? summary.letterSpawns : [];
 
     const houses =
       summary && summary.buildings && Array.isArray(summary.buildings.houses)
@@ -152,36 +85,26 @@ class LetterSystemClass {
         : [];
 
     const stations =
-      summary && Array.isArray(summary.printStations)
-        ? summary.printStations
-        : [];
+      summary && Array.isArray(summary.printStations) ? summary.printStations : [];
 
-    const park =
-      summary && summary.buildings ? summary.buildings.park : null;
+    const park = summary && summary.buildings ? summary.buildings.park : null;
 
     const parkTarget =
       park && Number.isFinite(park.centerX) && Number.isFinite(park.centerZ)
         ? { x: park.centerX, z: park.centerZ }
         : null;
 
-    const houseDoors = houses
-      .map((house) => house.door)
-      .filter(Boolean);
+    const houseDoors = houses.map((house) => house.door).filter(Boolean);
 
-    let stationIndex = 0;
-
-    for (let i = 0; i < count; i += 1) {
-      const role = START_LETTER_ROLES[i % START_LETTER_ROLES.length];
-
+    for (let i = 0; i < chars.length; i += 1) {
       const spawnPoint = spawns[i] || {
-        x: Math.floor(CONFIG.MAP.width / 2),
+        x: Math.floor(CONFIG.MAP.width / 2) + i,
         z: Math.floor(CONFIG.MAP.height / 2)
       };
 
-      const ageDays = this._getAgeForRole(role);
-
       const letter = this.spawnLetter({
-        ageDays,
+        char: chars[i],
+        ageDays: 12 + i * 3,
         tileX: spawnPoint.x,
         tileZ: spawnPoint.z,
         state: LETTER_STATE.IDLE,
@@ -192,11 +115,8 @@ class LetterSystemClass {
         continue;
       }
 
-      // Небольшая задержка перед первым решением,
-      // чтобы все буквы не рванули одновременно.
-      letter.brainThinkCooldown = Math.random() * 2;
+      letter.brainThinkCooldown = 0.4 + i * 0.35;
 
-      // Дом.
       if (houseDoors.length > 0) {
         const houseIndex = i % houses.length;
         const house = houses[houseIndex];
@@ -204,61 +124,57 @@ class LetterSystemClass {
 
         letter.homeId = house.id;
         letter.homeSlotId = `homeSlot_${house.id}_${i}`;
-        letter.homeTarget = {
-          x: door.x,
-          z: door.z
-        };
+        letter.homeTarget = { x: door.x, z: door.z };
       }
 
-      // Парк.
       if (parkTarget) {
-        letter.parkTarget = {
-          x: parkTarget.x,
-          z: parkTarget.z
-        };
-      }
-
-      // Работа на типографии.
-      if (role === "worker" && stations.length > 0) {
-        const station = stations[stationIndex % stations.length];
-        stationIndex += 1;
-
-        letter.workId = station.typographyId;
-        letter.workSlotId = station.id;
-        letter.workTarget = {
-          x: station.x,
-          z: station.z
-        };
-      }
-
-      // Для школьников и детского сада цели могут быть назначены позже
-      // системой зданий, когда появятся соответствующие здания.
-      if (role === "school") {
-        letter.schoolTarget = null;
-      }
-
-      if (role === "kindergarten") {
-        letter.kindergartenTarget = null;
+        letter.parkTarget = { x: parkTarget.x, z: parkTarget.z };
       }
     }
 
+    // Двум буквам сразу назначаем печатные станки.
+    const letters = EntityManager.getEntitiesByCategory(ENTITY_CATEGORY.LETTER);
+
+    for (let i = 0; i < stations.length && i < letters.length; i += 1) {
+      const station = stations[i];
+      const letter = letters[i];
+
+      letter.workId = station.typographyId;
+      letter.workSlotId = station.id;
+      letter.workTarget = { x: station.x, z: station.z };
+    }
+
     EventBus.emit(EVENTS.LETTER.SPAWNED, {
-      count,
+      count: chars.length,
       reason: "startPopulation"
     });
   }
 
-  /**
-   * Создать одну букву и добавить её в EntityManager.
-   *
-   * @param {object} options
-   * @returns {object|null}
-   */
+  _getComposition() {
+    const configured = CONFIG.START.letterComposition || {};
+
+    const consonants =
+      Array.isArray(configured.consonants) && configured.consonants.length >= 3
+        ? configured.consonants
+        : START_CONSONANTS;
+
+    const vowels =
+      Array.isArray(configured.vowels) && configured.vowels.length >= 2
+        ? configured.vowels
+        : START_VOWELS;
+
+    return {
+      consonants,
+      vowels,
+      consonantCount: 3,
+      vowelCount: 2
+    };
+  }
+
   spawnLetter(options = {}) {
     const letter = new Letter(options);
 
     EntityManager.addEntity(letter);
-
     EntityManager.setTilePosition(letter, letter.tileX, letter.tileZ);
 
     EventBus.emit(EVENTS.LETTER.SPAWNED, {
@@ -271,16 +187,8 @@ class LetterSystemClass {
     return letter;
   }
 
-  /**
-   * Обработчик смены дня.
-   *
-   * Буквы взрослеют, пациенты лечатся,
-   * умершие буквы удаляются из активной симуляции.
-   */
   onDayChanged() {
-    const letters = EntityManager.getEntitiesByCategory(
-      ENTITY_CATEGORY.LETTER
-    );
+    const letters = EntityManager.getEntitiesByCategory(ENTITY_CATEGORY.LETTER);
 
     const removeIds = [];
 
@@ -289,7 +197,6 @@ class LetterSystemClass {
         continue;
       }
 
-      // Если буква уже звёздочка, просто готовим её к удалению.
       if (letter.isStar) {
         removeIds.push(letter.id);
         continue;
@@ -302,29 +209,13 @@ class LetterSystemClass {
       }
     }
 
-    // Удаляем звёздочки из активной симуляции.
-    // Визуальный эффект звёздочки позже будет обработан отдельно.
     for (const id of removeIds) {
       EntityManager.removeEntity(id);
     }
   }
 
-  /**
-   * Получить базовую статистику населения.
-   *
-   * @returns {{
-   *   total:number,
-   *   active:number,
-   *   workers:number,
-   *   children:number,
-   *   patients:number,
-   *   stars:number
-   * }}
-   */
   getPopulationSummary() {
-    const letters = EntityManager.getEntitiesByCategory(
-      ENTITY_CATEGORY.LETTER
-    );
+    const letters = EntityManager.getEntitiesByCategory(ENTITY_CATEGORY.LETTER);
 
     const summary = {
       total: letters.length,
@@ -332,8 +223,12 @@ class LetterSystemClass {
       workers: 0,
       children: 0,
       patients: 0,
-      stars: 0
+      stars: 0,
+      consonants: 0,
+      vowels: 0
     };
+
+    const vowels = new Set(["А", "Е", "Ё", "И", "О", "У", "Ы", "Э", "Ю", "Я"]);
 
     for (const letter of letters) {
       if (letter.isStar) {
@@ -349,8 +244,14 @@ class LetterSystemClass {
         summary.patients += 1;
       }
 
-      if (letter.canWork() && letter.workId) {
+      if (letter.canWork && letter.canWork()) {
         summary.workers += 1;
+      }
+
+      if (vowels.has(letter.char)) {
+        summary.vowels += 1;
+      } else {
+        summary.consonants += 1;
       }
 
       const stage = letter.getLifeStage();
@@ -366,40 +267,8 @@ class LetterSystemClass {
 
     return summary;
   }
-
-  /**
-   * Подобрать возраст для стартовой роли.
-   *
-   * @private
-   * @param {string} role
-   * @returns {number}
-   */
-  _getAgeForRole(role) {
-    switch (role) {
-      case "worker":
-        // Взрослая буква, уже прошедшая школу.
-        return 12 + Math.floor(Math.random() * 20);
-
-      case "adult":
-        return 11 + Math.floor(Math.random() * 30);
-
-      case "school":
-        // Школа начинается после 5 суток и длится до 10 суток.
-        return 6 + Math.floor(Math.random() * 4);
-
-      case "kindergarten":
-        // Садик начинается после 1 суток и длится до 5 суток.
-        return 2 + Math.floor(Math.random() * 3);
-
-      default:
-        return 12 + Math.floor(Math.random() * 20);
-    }
-  }
 }
 
-/**
- * Единый экземпляр системы букв.
- */
 export const LetterSystem = new LetterSystemClass();
 
 export default LetterSystem;

@@ -134,7 +134,7 @@ class TransportSystemClass {
    * @private
    * @param {object} summary
    */
-  _onWorldGenerated(summary) {
+ _onWorldGenerated(summary) {
     this.routes.clear();
     this.waitingByStop.clear();
     this.passengerInfo.clear();
@@ -143,32 +143,68 @@ class TransportSystemClass {
       return;
     }
 
-    const stops = summary.busStops;
+    const stopIds = summary.busStops
+      .map((stop) => stop.id)
+      .filter((id) => Boolean(BuildingRegistry.getBuilding(id)));
 
-    if (stops.length < 2) {
+    if (stopIds.length < 2) {
       return;
     }
 
-    const stopIds = stops.map((stop) => stop.id);
+    // Автобус выезжает из автобусного депо.
+    const depots = BuildingRegistry.getBuildingsByType("busDepot");
+    const depot = depots.length > 0 ? depots[0] : null;
 
-    // Стартовый автобус появляется рядом с первой остановкой.
-    const spawn = this._findStopVehicleSpawn(stopIds[0], "ground");
+    let spawn = depot ? this._findDepotSpawn(depot.id, "ground") : null;
 
     if (!spawn) {
-      return;
+      spawn = this._findStopVehicleSpawn(stopIds[0], "ground");
     }
 
-    const bus = this._spawnVehicle(
-      VEHICLE_TYPE.BUS,
-      spawn.x,
-      spawn.z
-    );
+    if (!spawn || !MapGrid.isDriveable(spawn.x, spawn.z)) {
+      const fallback = this._findAnyDriveableNear(spawn || { x: 0, z: 0 });
+
+      if (!fallback) {
+        return;
+      }
+
+      spawn = fallback;
+    }
+
+    const bus = this._spawnVehicle(VEHICLE_TYPE.BUS, spawn.x, spawn.z);
 
     if (!bus) {
       return;
     }
 
-    this.createRoute(bus.id, stopIds, null);
+    const route = this.createRoute(
+      bus.id,
+      stopIds,
+      depot ? depot.id : null
+    );
+
+    route.currentStopIndex = 0;
+    route.nextStopIndex = 0;
+    route.dwellTimer = 0;
+
+    bus.setState(VEHICLE_STATE.IDLE);
+  }
+
+  _findAnyDriveableNear(origin) {
+    for (let radius = 1; radius <= 12; radius += 1) {
+      for (let dz = -radius; dz <= radius; dz += 1) {
+        for (let dx = -radius; dx <= radius; dx += 1) {
+          const x = origin.x + dx;
+          const z = origin.z + dz;
+
+          if (MapGrid.isDriveable(x, z)) {
+            return { x, z };
+          }
+        }
+      }
+    }
+
+    return null;
   }
 
   /**
