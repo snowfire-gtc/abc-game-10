@@ -1,16 +1,14 @@
 // ============================================================
 // БУКВОГРАД
-// Модуль 41: визуализация жителей и транспорта
+// Визуализация жителей и транспорта
 // Файл: js/render/EntityView.js
 // ============================================================
 
-import CONFIG from "../config.js";
 import { EventBus } from "../core/EventBus.js";
 import { EVENTS } from "../core/EventNames.js";
 
 import Renderer from "./Renderer.js";
 import WorldView from "./WorldView.js";
-import MapGrid from "../world/MapGrid.js";
 
 import {
   EntityManager,
@@ -22,43 +20,496 @@ import { LETTER_STATE, LETTER_LIFE_STAGE } from "../letters/Letter.js";
 import { VEHICLE_TYPE, VEHICLE_STATE } from "../transport/Vehicle.js";
 import UIManager from "../ui/UIManager.js";
 
-/**
- * Палитра букв: насыщенные, различимые цвета.
- */
-const LETTER_PALETTE = Object.freeze([
-  0xff5d5d, 0xffa23a, 0xffd34d, 0x7dff9b,
-  0x4fd6ff, 0x6f8bff, 0xc77dff, 0xff7ad9
-]);
+// ============================================================
+// 1. Объёмные глифы русского алфавита
+// ============================================================
+
+const STROKE = 0.15;
+
+const rad = (deg) => (deg * Math.PI) / 180;
 
 /**
- * Буквы, у которых ноги выходят из основания левой палки.
+ * Описание глифа в нормализованных координатах 0…1.
+ *
+ * strokes — палки и дуги тела:
+ *   ["v", x, y0, y1]                  вертикальная палка
+ *   ["h", y, x0, x1]                  горизонтальная палка
+ *   ["d", x0, y0, x1, y1]             наклонная палка
+ *   ["a", cx, cy, rx, ry, a0, a1, t]  дуга или кольцо, градусы
+ *   ["o", cx, cy, r]                  точка
+ *
+ * legs — точки крепления ног ВНУТРИ тела буквы.
+ * eyes — центры глаз на теле у верхней кромки.
+ *        У букв с двумя крайними вертикалями (Н, И, П, М, Ш, Ы…)
+ *        каждый глаз стоит на своей палочке.
  */
-const LEFT_STEM_CHARS = new Set(["Г", "Р", "Т", "Ч", "Ь", "Ъ", "Ы", "Б", "В", "Д", "Е", "Ё", "Ж", "З", "И", "Й", "К", "Л", "М", "Н", "О", "П", "Ф", "Ц", "Ш", "Щ", "Э", "Ю", "Я"]);
+const GLYPHS = {
+  А: {
+    strokes: [
+      ["d", 0.06, 0, 0.40, 1],
+      ["d", 0.94, 0, 0.60, 1],
+      ["h", 1, 0.40, 0.60],
+      ["h", 0.36, 0.24, 0.76]
+    ],
+    legs: [{ x: 0.08, y: 0.05 }, { x: 0.92, y: 0.05 }],
+    eyes: [{ x: 0.44, y: 0.955 }, { x: 0.56, y: 0.955 }]
+  },
+
+  Б: {
+    strokes: [
+      ["v", 0.14, 0, 1],
+      ["h", 1, 0.14, 0.86],
+      ["h", 0.60, 0.14, 0.50],
+      ["h", 0, 0.14, 0.50],
+      ["a", 0.50, 0.30, 0.34, 0.30, -90, 90]
+    ],
+    legs: [{ x: 0.14, y: 0.05 }, { x: 0.50, y: 0.04 }],
+    eyes: [{ x: 0.14, y: 0.95 }, { x: 0.66, y: 0.955 }]
+  },
+
+  В: {
+    strokes: [
+      ["v", 0.14, 0, 1],
+      ["h", 1, 0.14, 0.48],
+      ["h", 0.5, 0.14, 0.48],
+      ["h", 0, 0.14, 0.48],
+      ["a", 0.48, 0.74, 0.32, 0.26, -90, 90],
+      ["a", 0.48, 0.26, 0.36, 0.26, -90, 90]
+    ],
+    legs: [{ x: 0.14, y: 0.05 }, { x: 0.48, y: 0.04 }],
+    eyes: [{ x: 0.14, y: 0.95 }, { x: 0.40, y: 0.955 }]
+  },
+
+  Г: {
+    strokes: [["v", 0.16, 0, 1], ["h", 1, 0.16, 0.88]],
+    legs: [{ x: 0.16, y: 0.05 }],
+    eyes: [{ x: 0.16, y: 0.95 }, { x: 0.70, y: 0.955 }]
+  },
+
+  Д: {
+    strokes: [
+      ["d", 0.10, 0.14, 0.26, 1],
+      ["d", 0.90, 0.14, 0.74, 1],
+      ["h", 1, 0.26, 0.74],
+      ["h", 0.14, 0.10, 0.90],
+      ["v", 0.10, 0, 0.16],
+      ["v", 0.90, 0, 0.16]
+    ],
+    legs: [{ x: 0.10, y: 0.05 }, { x: 0.90, y: 0.05 }],
+    eyes: [{ x: 0.32, y: 0.955 }, { x: 0.68, y: 0.955 }]
+  },
+
+  Е: {
+    strokes: [
+      ["v", 0.16, 0, 1],
+      ["h", 1, 0.16, 0.86],
+      ["h", 0.5, 0.16, 0.72],
+      ["h", 0, 0.16, 0.86]
+    ],
+    legs: [{ x: 0.16, y: 0.05 }],
+    eyes: [{ x: 0.16, y: 0.95 }, { x: 0.70, y: 0.955 }]
+  },
+
+  Ё: {
+    strokes: [
+      ["v", 0.16, 0, 0.86],
+      ["h", 0.86, 0.16, 0.86],
+      ["h", 0.43, 0.16, 0.72],
+      ["h", 0, 0.16, 0.86],
+      ["o", 0.34, 0.97, 0.055],
+      ["o", 0.62, 0.97, 0.055]
+    ],
+    legs: [{ x: 0.16, y: 0.05 }],
+    eyes: [{ x: 0.16, y: 0.815 }, { x: 0.70, y: 0.815 }]
+  },
+
+  Ж: {
+    strokes: [
+      ["v", 0.50, 0, 1],
+      ["d", 0.06, 0, 0.50, 0.5],
+      ["d", 0.94, 0, 0.50, 0.5],
+      ["d", 0.06, 1, 0.50, 0.5],
+      ["d", 0.94, 1, 0.50, 0.5]
+    ],
+    legs: [{ x: 0.08, y: 0.05 }, { x: 0.92, y: 0.05 }],
+    eyes: [{ x: 0.10, y: 0.95 }, { x: 0.90, y: 0.95 }]
+  },
+
+  З: {
+    strokes: [
+      ["h", 1, 0.16, 0.46],
+      ["h", 0.5, 0.22, 0.46],
+      ["h", 0, 0.16, 0.46],
+      ["a", 0.46, 0.74, 0.34, 0.26, -90, 90],
+      ["a", 0.46, 0.26, 0.38, 0.26, -90, 90]
+    ],
+    legs: [{ x: 0.20, y: 0.05 }, { x: 0.42, y: 0.05 }],
+    eyes: [{ x: 0.20, y: 0.955 }, { x: 0.42, y: 0.955 }]
+  },
+
+  И: {
+    strokes: [["v", 0.14, 0, 1], ["v", 0.86, 0, 1], ["d", 0.14, 0, 0.86, 1]],
+    legs: [{ x: 0.14, y: 0.05 }, { x: 0.86, y: 0.05 }],
+    eyes: [{ x: 0.14, y: 0.95 }, { x: 0.86, y: 0.95 }]
+  },
+
+  Й: {
+    strokes: [
+      ["v", 0.14, 0, 0.86],
+      ["v", 0.86, 0, 0.86],
+      ["d", 0.14, 0, 0.86, 0.86],
+      ["a", 0.50, 0.90, 0.20, 0.09, 0, 180, 0.07]
+    ],
+    legs: [{ x: 0.14, y: 0.05 }, { x: 0.86, y: 0.05 }],
+    eyes: [{ x: 0.14, y: 0.815 }, { x: 0.86, y: 0.815 }]
+  },
+
+  К: {
+    strokes: [
+      ["v", 0.16, 0, 1],
+      ["d", 0.16, 0.5, 0.88, 1],
+      ["d", 0.16, 0.5, 0.88, 0]
+    ],
+    legs: [{ x: 0.16, y: 0.05 }, { x: 0.86, y: 0.05 }],
+    eyes: [{ x: 0.16, y: 0.95 }, { x: 0.81, y: 0.95 }]
+  },
+
+  Л: {
+    strokes: [["d", 0.08, 0, 0.28, 1], ["h", 1, 0.28, 0.76], ["v", 0.76, 0, 1]],
+    legs: [{ x: 0.10, y: 0.05 }, { x: 0.76, y: 0.05 }],
+    eyes: [{ x: 0.34, y: 0.955 }, { x: 0.76, y: 0.95 }]
+  },
+
+  М: {
+    strokes: [
+      ["v", 0.12, 0, 1],
+      ["v", 0.88, 0, 1],
+      ["d", 0.12, 1, 0.50, 0.42],
+      ["d", 0.88, 1, 0.50, 0.42]
+    ],
+    legs: [{ x: 0.12, y: 0.05 }, { x: 0.88, y: 0.05 }],
+    eyes: [{ x: 0.12, y: 0.95 }, { x: 0.88, y: 0.95 }]
+  },
+
+  Н: {
+    strokes: [["v", 0.14, 0, 1], ["v", 0.86, 0, 1], ["h", 0.5, 0.14, 0.86]],
+    legs: [{ x: 0.14, y: 0.05 }, { x: 0.86, y: 0.05 }],
+    eyes: [{ x: 0.14, y: 0.95 }, { x: 0.86, y: 0.95 }]
+  },
+
+  О: {
+    strokes: [["a", 0.50, 0.50, 0.36, 0.425, 0, 360]],
+    legs: [{ x: 0.32, y: 0.10 }, { x: 0.68, y: 0.10 }],
+    eyes: [{ x: 0.40, y: 0.94 }, { x: 0.60, y: 0.94 }]
+  },
+
+  П: {
+    strokes: [["v", 0.14, 0, 1], ["v", 0.86, 0, 1], ["h", 1, 0.14, 0.86]],
+    legs: [{ x: 0.14, y: 0.05 }, { x: 0.86, y: 0.05 }],
+    eyes: [{ x: 0.14, y: 0.95 }, { x: 0.86, y: 0.95 }]
+  },
+
+  Р: {
+    strokes: [
+      ["v", 0.16, 0, 1],
+      ["h", 1, 0.16, 0.50],
+      ["h", 0.44, 0.16, 0.50],
+      ["a", 0.50, 0.72, 0.32, 0.28, -90, 90]
+    ],
+    legs: [{ x: 0.16, y: 0.05 }],
+    eyes: [{ x: 0.16, y: 0.95 }, { x: 0.42, y: 0.955 }]
+  },
+
+  С: {
+    strokes: [["a", 0.52, 0.50, 0.36, 0.425, 55, 305]],
+    legs: [{ x: 0.34, y: 0.12 }, { x: 0.66, y: 0.12 }],
+    eyes: [{ x: 0.42, y: 0.93 }, { x: 0.60, y: 0.93 }]
+  },
+
+  Т: {
+    strokes: [["h", 1, 0.06, 0.94], ["v", 0.50, 0, 1]],
+    legs: [{ x: 0.50, y: 0.05 }],
+    eyes: [{ x: 0.22, y: 0.955 }, { x: 0.78, y: 0.955 }]
+  },
+
+  У: {
+    strokes: [["d", 0.06, 1, 0.52, 0.44], ["d", 0.94, 1, 0.28, 0]],
+    legs: [{ x: 0.28, y: 0.05 }],
+    eyes: [{ x: 0.10, y: 0.95 }, { x: 0.90, y: 0.95 }]
+  },
+
+  Ф: {
+    strokes: [
+      ["v", 0.50, 0, 1],
+      ["a", 0.30, 0.50, 0.22, 0.30, 0, 360],
+      ["a", 0.70, 0.50, 0.22, 0.30, 0, 360]
+    ],
+    legs: [{ x: 0.50, y: 0.05 }],
+    eyes: [{ x: 0.44, y: 0.90 }, { x: 0.56, y: 0.90 }]
+  },
+
+  Х: {
+    strokes: [["d", 0.08, 0, 0.92, 1], ["d", 0.92, 0, 0.08, 1]],
+    legs: [{ x: 0.08, y: 0.05 }, { x: 0.92, y: 0.05 }],
+    eyes: [{ x: 0.12, y: 0.95 }, { x: 0.88, y: 0.95 }]
+  },
+
+  Ц: {
+    strokes: [
+      ["v", 0.14, 0.10, 1],
+      ["v", 0.80, 0.10, 1],
+      ["h", 0.10, 0.14, 0.86],
+      ["v", 0.86, 0, 0.12]
+    ],
+    legs: [{ x: 0.14, y: 0.14 }, { x: 0.86, y: 0.05 }],
+    eyes: [{ x: 0.14, y: 0.95 }, { x: 0.80, y: 0.95 }]
+  },
+
+  Ч: {
+    strokes: [["v", 0.16, 0.44, 1], ["v", 0.84, 0, 1], ["h", 0.44, 0.16, 0.84]],
+    legs: [{ x: 0.84, y: 0.05 }],
+    eyes: [{ x: 0.16, y: 0.95 }, { x: 0.84, y: 0.95 }]
+  },
+
+  Ш: {
+    strokes: [
+      ["v", 0.12, 0, 1],
+      ["v", 0.50, 0, 1],
+      ["v", 0.88, 0, 1],
+      ["h", 0, 0.12, 0.88]
+    ],
+    legs: [{ x: 0.12, y: 0.05 }, { x: 0.88, y: 0.05 }],
+    eyes: [{ x: 0.12, y: 0.95 }, { x: 0.88, y: 0.95 }]
+  },
+
+  Щ: {
+    strokes: [
+      ["v", 0.12, 0.12, 0.88],
+      ["v", 0.50, 0.12, 0.88],
+      ["v", 0.86, 0.12, 0.88],
+      ["h", 0.12, 0.12, 0.92],
+      ["v", 0.92, 0, 0.14]
+    ],
+    legs: [{ x: 0.12, y: 0.16 }, { x: 0.86, y: 0.16 }],
+    eyes: [{ x: 0.12, y: 0.835 }, { x: 0.86, y: 0.835 }]
+  },
+
+  Ъ: {
+    strokes: [
+      ["h", 1, 0.04, 0.26],
+      ["v", 0.26, 0, 1],
+      ["h", 0.56, 0.26, 0.56],
+      ["h", 0, 0.26, 0.56],
+      ["a", 0.56, 0.28, 0.32, 0.28, -90, 90]
+    ],
+    legs: [{ x: 0.26, y: 0.05 }, { x: 0.56, y: 0.04 }],
+    eyes: [{ x: 0.10, y: 0.955 }, { x: 0.26, y: 0.95 }]
+  },
+
+  Ы: {
+    strokes: [
+      ["v", 0.14, 0, 1],
+      ["h", 0.56, 0.14, 0.44],
+      ["h", 0, 0.14, 0.44],
+      ["a", 0.44, 0.28, 0.28, 0.28, -90, 90],
+      ["v", 0.88, 0, 1]
+    ],
+    legs: [{ x: 0.14, y: 0.05 }, { x: 0.88, y: 0.05 }],
+    eyes: [{ x: 0.14, y: 0.95 }, { x: 0.88, y: 0.95 }],
+    cane: true
+  },
+
+  Ь: {
+    strokes: [
+      ["v", 0.16, 0, 1],
+      ["h", 0.56, 0.16, 0.50],
+      ["h", 0, 0.16, 0.50],
+      ["a", 0.50, 0.28, 0.34, 0.28, -90, 90]
+    ],
+    legs: [{ x: 0.16, y: 0.05 }, { x: 0.50, y: 0.04 }],
+    eyes: [{ x: 0.16, y: 0.95 }]
+  },
+
+  Э: {
+    strokes: [
+      ["a", 0.48, 0.50, 0.36, 0.425, -125, 125],
+      ["h", 0.50, 0.32, 0.86]
+    ],
+    legs: [{ x: 0.32, y: 0.12 }, { x: 0.64, y: 0.12 }],
+    eyes: [{ x: 0.40, y: 0.93 }, { x: 0.58, y: 0.93 }]
+  },
+
+  Ю: {
+    strokes: [
+      ["v", 0.12, 0, 1],
+      ["h", 0.50, 0.12, 0.36],
+      ["a", 0.64, 0.50, 0.28, 0.425, 0, 360]
+    ],
+    legs: [{ x: 0.12, y: 0.05 }, { x: 0.50, y: 0.10 }],
+    eyes: [{ x: 0.12, y: 0.95 }, { x: 0.64, y: 0.94 }]
+  },
+
+  Я: {
+    strokes: [
+      ["v", 0.86, 0, 1],
+      ["h", 1, 0.50, 0.86],
+      ["h", 0.44, 0.50, 0.86],
+      ["a", 0.50, 0.72, 0.32, 0.28, 90, 270],
+      ["d", 0.50, 0.44, 0.14, 0]
+    ],
+    legs: [{ x: 0.86, y: 0.05 }, { x: 0.16, y: 0.05 }],
+    eyes: [{ x: 0.56, y: 0.955 }, { x: 0.86, y: 0.95 }]
+  }
+};
+
+const LETTER_W = 0.62;
+const LETTER_H = 0.78;
+const LETTER_DEPTH = 0.20;
 
 /**
- * Буквы с опорой строго под левой палкой.
+ * Тело поднято над землёй на длину ног — ноги полностью видны.
  */
-const STRICT_LEFT_STEM = new Set(["Г", "Р", "Т", "Ч", "Ь", "Ъ", "Ы"]);
+const LEG_LENGTH = 0.26;
+
+const THIGH_RATIO = 0.54;
 
 /**
- * Масштаб буквы по стадии жизни.
+ * Итоговый масштаб: буквы вдвое меньше исходного размера.
  */
-const LIFE_SCALE = Object.freeze({
-  [LETTER_LIFE_STAGE.NEWBORN]: 0.46,
-  [LETTER_LIFE_STAGE.KINDERGARTEN]: 0.66,
-  [LETTER_LIFE_STAGE.SCHOOL]: 0.84,
-  [LETTER_LIFE_STAGE.ADULT]: 1,
-  [LETTER_LIFE_STAGE.STAR]: 1
-});
+const LETTER_SCALE = 0.5;
 
-/**
- * Дистанция, дальше которой мелкая анимация не обновляется.
- */
-const DETAIL_DISTANCE = 62;
+const LAUGH_SECONDS = 1.5;
 
-/**
- * EntityView рисует буквы, транспорт и кроликов.
- */
+const DETAIL_DISTANCE = 64;
+
+// ============================================================
+// 2. Построение объёмной геометрии глифа
+// ============================================================
+
+function barShape(x0, y0, x1, y1, thickness) {
+  const T3 = window.THREE;
+
+  const dx = x1 - x0;
+  const dy = y1 - y0;
+  const length = Math.hypot(dx, dy) || 1;
+
+  const nx = (-dy / length) * (thickness / 2);
+  const ny = (dx / length) * (thickness / 2);
+
+  const shape = new T3.Shape();
+
+  shape.moveTo(x0 + nx, y0 + ny);
+  shape.lineTo(x1 + nx, y1 + ny);
+  shape.lineTo(x1 - nx, y1 - ny);
+  shape.lineTo(x0 - nx, y0 - ny);
+  shape.closePath();
+
+  return shape;
+}
+
+function arcShape(cx, cy, rx, ry, a0, a1, thickness) {
+  const T3 = window.THREE;
+
+  const outerRx = rx + thickness / 2;
+  const outerRy = ry + thickness / 2;
+  const innerRx = Math.max(0.012, rx - thickness / 2);
+  const innerRy = Math.max(0.012, ry - thickness / 2);
+
+  const shape = new T3.Shape();
+
+  if (Math.abs(a1 - a0) >= 359.9) {
+    shape.absellipse(cx, cy, outerRx, outerRy, 0, Math.PI * 2, false, 0);
+
+    const hole = new T3.Path();
+    hole.absellipse(cx, cy, innerRx, innerRy, 0, Math.PI * 2, true, 0);
+
+    shape.holes.push(hole);
+
+    return shape;
+  }
+
+  shape.absellipse(cx, cy, outerRx, outerRy, rad(a0), rad(a1), false, 0);
+  shape.absellipse(cx, cy, innerRx, innerRy, rad(a1), rad(a0), true, 0);
+  shape.closePath();
+
+  return shape;
+}
+
+function dotShape(cx, cy, r) {
+  const shape = new window.THREE.Shape();
+  shape.absarc(cx, cy, r, 0, Math.PI * 2, false);
+
+  return shape;
+}
+
+function buildGlyphShapes(char) {
+  const glyph = GLYPHS[char] || GLYPHS.Т;
+
+  const shapes = [];
+
+  for (const stroke of glyph.strokes) {
+    switch (stroke[0]) {
+      case "v":
+        shapes.push(barShape(stroke[1], stroke[2], stroke[1], stroke[3], STROKE));
+        break;
+
+      case "h":
+        shapes.push(barShape(stroke[2], stroke[1], stroke[3], stroke[1], STROKE));
+        break;
+
+      case "d":
+        shapes.push(barShape(stroke[1], stroke[2], stroke[3], stroke[4], STROKE));
+        break;
+
+      case "a":
+        shapes.push(
+          arcShape(
+            stroke[1],
+            stroke[2],
+            stroke[3],
+            stroke[4],
+            stroke[5],
+            stroke[6],
+            Number.isFinite(stroke[7]) ? stroke[7] : STROKE
+          )
+        );
+        break;
+
+      case "o":
+        shapes.push(dotShape(stroke[1], stroke[2], stroke[3]));
+        break;
+
+      default:
+        break;
+    }
+  }
+
+  return shapes;
+}
+
+// ============================================================
+// 3. Уникальность цвета и характера
+// ============================================================
+
+function hashString(value) {
+  let hash = 2166136261;
+
+  const text = String(value);
+
+  for (let i = 0; i < text.length; i += 1) {
+    hash ^= text.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+
+  return hash >>> 0;
+}
+
+const ACCESSORIES = ["none", "cap", "glasses", "scarf", "bow"];
+
+// ============================================================
+// 4. EntityView
+// ============================================================
+
 class EntityViewClass {
   constructor() {
     this.initialized = false;
@@ -72,15 +523,16 @@ class EntityViewClass {
     this.vehicleViews = new Map();
     this.rabbitViews = new Map();
 
-    this.glyphTextures = new Map();
+    this.glyphGeometries = new Map();
+    this.usedHues = new Set();
 
     this._geometries = {};
     this._materials = {};
 
     this._time = 0;
     this._highlight = null;
-
     this._cameraPosition = null;
+    this._cellLayout = new Map();
   }
 
   // ==========================================================
@@ -100,14 +552,14 @@ class EntityViewClass {
     this.THREE = window.THREE;
     this.scene = Renderer.getScene();
 
-    const T = this.THREE;
+    const T3 = this.THREE;
 
-    this._cameraPosition = new T.Vector3();
+    this._cameraPosition = new T3.Vector3();
 
-    this.groups.letters = new T.Group();
-    this.groups.vehicles = new T.Group();
-    this.groups.rabbits = new T.Group();
-    this.groups.overlay = new T.Group();
+    this.groups.letters = new T3.Group();
+    this.groups.vehicles = new T3.Group();
+    this.groups.rabbits = new T3.Group();
+    this.groups.overlay = new T3.Group();
 
     this.scene.add(this.groups.letters);
     this.scene.add(this.groups.vehicles);
@@ -133,79 +585,127 @@ class EntityViewClass {
   }
 
   _createSharedResources() {
-    const T = this.THREE;
+    const T3 = this.THREE;
 
-    this._geometries.glyph = new T.PlaneGeometry(0.78, 0.92);
-    this._geometries.leg = new T.CylinderGeometry(0.045, 0.035, 0.3, 6);
-    this._geometries.foot = new T.BoxGeometry(0.11, 0.05, 0.16);
-    this._geometries.eye = new T.SphereGeometry(0.085, 10, 8);
-    this._geometries.pupil = new T.SphereGeometry(0.042, 8, 6);
-    this._geometries.cane = new T.CylinderGeometry(0.022, 0.022, 0.62, 6);
-    this._geometries.caneHandle = new T.TorusGeometry(0.055, 0.02, 6, 10, Math.PI);
+    // Тонкие трубочки ног с коленным шарниром.
+    this._geometries.thigh = new T3.CylinderGeometry(0.026, 0.022, 1, 10);
+    this._geometries.shin = new T3.CylinderGeometry(0.022, 0.017, 1, 10);
+    this._geometries.knee = new T3.SphereGeometry(0.028, 10, 8);
+    this._geometries.hip = new T3.SphereGeometry(0.030, 10, 8);
+    this._geometries.foot = new T3.BoxGeometry(0.075, 0.030, 0.125);
 
-    this._geometries.wheel = new T.CylinderGeometry(0.11, 0.11, 0.08, 10);
-    this._geometries.headlight = new T.SphereGeometry(0.055, 8, 6);
-    this._geometries.body = new T.BoxGeometry(1, 1, 1);
-    this._geometries.window = new T.PlaneGeometry(0.26, 0.2);
-    this._geometries.beacon = new T.SphereGeometry(0.07, 8, 6);
-    this._geometries.cross = new T.BoxGeometry(0.2, 0.06, 0.02);
-    this._geometries.wake = new T.PlaneGeometry(1, 1);
+    this._geometries.eye = new T3.SphereGeometry(0.045, 14, 12);
+    this._geometries.pupil = new T3.SphereGeometry(0.022, 10, 8);
+    this._geometries.brow = new T3.BoxGeometry(0.070, 0.014, 0.018);
 
-    this._geometries.rabbitBody = new T.SphereGeometry(0.15, 10, 8);
-    this._geometries.rabbitHead = new T.SphereGeometry(0.1, 10, 8);
-    this._geometries.rabbitEar = new T.CylinderGeometry(0.022, 0.03, 0.2, 5);
-    this._geometries.rabbitTail = new T.SphereGeometry(0.05, 6, 5);
+    this._geometries.cane = new T3.CylinderGeometry(0.016, 0.016, 1, 8);
+    this._geometries.caneHandle = new T3.TorusGeometry(0.040, 0.014, 8, 12, Math.PI);
 
-    this._materials.leg = new T.MeshStandardMaterial({ color: 0x2b2f3a, roughness: 0.7 });
-    this._materials.foot = new T.MeshStandardMaterial({ color: 0x14161d, roughness: 0.8 });
-    this._materials.eye = new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.35 });
-    this._materials.pupil = new T.MeshStandardMaterial({ color: 0x0a0a0a, roughness: 0.4 });
-    this._materials.cane = new T.MeshStandardMaterial({ color: 0x8a5a32, roughness: 0.6 });
+    this._geometries.capBrim = new T3.CylinderGeometry(0.125, 0.125, 0.018, 16);
+    this._geometries.capTop = new T3.CylinderGeometry(0.082, 0.098, 0.10, 16);
+    this._geometries.glassRing = new T3.TorusGeometry(0.050, 0.011, 8, 16);
+    this._geometries.scarf = new T3.TorusGeometry(0.24, 0.035, 10, 24);
+    this._geometries.bow = new T3.ConeGeometry(0.052, 0.085, 10);
 
-    this._materials.wheel = new T.MeshStandardMaterial({ color: 0x15171e, roughness: 0.85 });
-    this._materials.headlight = new T.MeshStandardMaterial({
+    this._geometries.wheel = new T3.CylinderGeometry(0.11, 0.11, 0.08, 12);
+    this._geometries.headlight = new T3.SphereGeometry(0.055, 10, 8);
+    this._geometries.body = new T3.BoxGeometry(1, 1, 1);
+    this._geometries.window = new T3.PlaneGeometry(0.26, 0.20);
+    this._geometries.beacon = new T3.SphereGeometry(0.07, 10, 8);
+    this._geometries.cross = new T3.BoxGeometry(0.20, 0.06, 0.02);
+    this._geometries.wake = new T3.PlaneGeometry(1, 1);
+
+    this._geometries.rabbitBody = new T3.SphereGeometry(0.15, 12, 10);
+    this._geometries.rabbitHead = new T3.SphereGeometry(0.10, 12, 10);
+    this._geometries.rabbitEar = new T3.CylinderGeometry(0.022, 0.032, 0.20, 8);
+    this._geometries.rabbitTail = new T3.SphereGeometry(0.05, 8, 6);
+
+    this._materials.leg = new T3.MeshStandardMaterial({
+      color: 0x353b4a,
+      roughness: 0.55,
+      metalness: 0.25
+    });
+    this._materials.joint = new T3.MeshStandardMaterial({
+      color: 0x4a5266,
+      roughness: 0.4,
+      metalness: 0.35
+    });
+    this._materials.foot = new T3.MeshStandardMaterial({
+      color: 0x14161d,
+      roughness: 0.75
+    });
+    this._materials.eye = new T3.MeshStandardMaterial({
+      color: 0xffffff,
+      roughness: 0.22,
+      emissive: 0x2a2a2a,
+      emissiveIntensity: 0.4
+    });
+    this._materials.pupil = new T3.MeshStandardMaterial({
+      color: 0x0a0a0a,
+      roughness: 0.3
+    });
+    this._materials.brow = new T3.MeshStandardMaterial({
+      color: 0x1a1d26,
+      roughness: 0.6
+    });
+    this._materials.cane = new T3.MeshStandardMaterial({
+      color: 0x8a5a32,
+      roughness: 0.6
+    });
+
+    this._materials.wheel = new T3.MeshStandardMaterial({
+      color: 0x15171e,
+      roughness: 0.85
+    });
+    this._materials.headlight = new T3.MeshStandardMaterial({
       color: 0xfff4cf,
       emissive: 0xffe9a8,
       emissiveIntensity: 1.1
     });
-    this._materials.brake = new T.MeshStandardMaterial({
+    this._materials.brake = new T3.MeshStandardMaterial({
       color: 0xff6d6d,
       emissive: 0xff2a2a,
       emissiveIntensity: 0.35
     });
-    this._materials.glass = new T.MeshStandardMaterial({
+    this._materials.glass = new T3.MeshStandardMaterial({
       color: 0x9fd8ff,
       roughness: 0.15,
       metalness: 0.35,
       transparent: true,
       opacity: 0.82
     });
-    this._materials.cross = new T.MeshStandardMaterial({
+    this._materials.cross = new T3.MeshStandardMaterial({
       color: 0xff3b3b,
       emissive: 0x5a0000,
       emissiveIntensity: 0.4
     });
-    this._materials.wake = new T.MeshBasicMaterial({
+    this._materials.wake = new T3.MeshBasicMaterial({
       color: 0xdff1ff,
       transparent: true,
       opacity: 0.35,
       depthWrite: false
     });
 
-    this._materials.rabbitFur = new T.MeshStandardMaterial({ color: 0xf3f0ea, roughness: 0.8 });
-    this._materials.rabbitEar = new T.MeshStandardMaterial({ color: 0xe6c3c3, roughness: 0.8 });
+    this._materials.rabbitFur = new T3.MeshStandardMaterial({
+      color: 0xf3f0ea,
+      roughness: 0.8
+    });
+    this._materials.rabbitEar = new T3.MeshStandardMaterial({
+      color: 0xe6c3c3,
+      roughness: 0.8
+    });
   }
 
   _createHighlight() {
-    const T = this.THREE;
+    const T3 = this.THREE;
 
-    this._highlight = new T.Mesh(
-      new T.RingGeometry(0.4, 0.55, 26),
-      new T.MeshBasicMaterial({
-        color: CONFIG.COLORS.activeBg,
+    this._highlight = new T3.Mesh(
+      new T3.RingGeometry(0.40, 0.55, 30),
+      new T3.MeshBasicMaterial({
+        color: 0xffd34d,
         transparent: true,
         opacity: 0.95,
-        side: T.DoubleSide,
+        side: T3.DoubleSide,
         depthWrite: false
       })
     );
@@ -217,158 +717,227 @@ class EntityViewClass {
   }
 
   // ==========================================================
-  // Текстуры глифов
+  // Геометрия буквы
   // ==========================================================
 
-  _getGlyphTexture(char) {
-    if (this.glyphTextures.has(char)) {
-      return this.glyphTextures.get(char);
+  _getGlyphGeometry(char) {
+    if (this.glyphGeometries.has(char)) {
+      return this.glyphGeometries.get(char);
     }
 
-    const T = this.THREE;
+    const T3 = this.THREE;
 
-    const canvas = document.createElement("canvas");
-    canvas.width = 256;
-    canvas.height = 256;
+    const geometry = new T3.ExtrudeGeometry(buildGlyphShapes(char), {
+      depth: LETTER_DEPTH / LETTER_H,
+      bevelEnabled: true,
+      bevelThickness: 0.022,
+      bevelSize: 0.020,
+      bevelSegments: 2,
+      curveSegments: 14,
+      steps: 1
+    });
 
-    const ctx = canvas.getContext("2d");
+    geometry.scale(LETTER_W, LETTER_H, LETTER_H);
+    geometry.translate(-LETTER_W / 2, 0, -LETTER_DEPTH / 2);
+    geometry.computeVertexNormals();
 
-    ctx.clearRect(0, 0, 256, 256);
+    this.glyphGeometries.set(char, geometry);
 
-    ctx.font = 'bold 196px "Arial Black", Arial, sans-serif';
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-
-    ctx.lineWidth = 16;
-    ctx.strokeStyle = "rgba(0,0,0,0.85)";
-    ctx.strokeText(char, 128, 136);
-
-    ctx.fillStyle = "#ffffff";
-    ctx.fillText(char, 128, 136);
-
-    const texture = new T.CanvasTexture(canvas);
-    texture.anisotropy = 2;
-
-    this.glyphTextures.set(char, texture);
-
-    return texture;
+    return geometry;
   }
 
-  _letterColor(char) {
-    const code = String(char).charCodeAt(0) || 0;
-    return LETTER_PALETTE[code % LETTER_PALETTE.length];
+  /**
+   * Уникальный цвет: оттенки не повторяются среди живущих букв.
+   */
+  _claimColor(letter) {
+    const T3 = this.THREE;
+
+    let hue = hashString(letter.id + letter.char) % 360;
+
+    let guard = 0;
+
+    while (this.usedHues.has(hue) && guard < 360) {
+      hue = (hue + 11) % 360;
+      guard += 1;
+    }
+
+    this.usedHues.add(hue);
+
+    const seed = hashString(letter.id);
+
+    const color = new T3.Color();
+    color.setHSL(
+      hue / 360,
+      0.66 + ((seed >> 8) % 26) / 100,
+      0.46 + ((seed >> 16) % 14) / 100
+    );
+
+    return { color, hue };
+  }
+
+  /**
+   * Характер: своя пластика движения и свой аксессуар.
+   */
+  _buildPersonality(letter) {
+    const traits =
+      typeof letter.getTraitList === "function" ? letter.getTraitList() : [];
+
+    const seed = hashString(letter.id + traits.join("|"));
+
+    return {
+      cadence: 0.82 + ((seed >> 3) % 45) / 100,
+      bounce: 0.70 + ((seed >> 9) % 60) / 100,
+      sway: 0.50 + ((seed >> 14) % 80) / 100,
+      curiosity: 0.30 + ((seed >> 20) % 70) / 100,
+      blinkRate: 2.0 + ((seed >> 5) % 40) / 10,
+      accessory: ACCESSORIES[seed % ACCESSORIES.length],
+      traits
+    };
   }
 
   // ==========================================================
-  // Буквы
+  // Создание буквы
   // ==========================================================
 
   _createLetterView(letter) {
-    const T = this.THREE;
+    const T3 = this.THREE;
 
-    const group = new T.Group();
+    const group = new T3.Group();
 
-    const color = this._letterColor(letter.char);
-    const texture = this._getGlyphTexture(letter.char);
+    const { color, hue } = this._claimColor(letter);
+    const personality = this._buildPersonality(letter);
 
-    const glyphMaterial = new T.MeshStandardMaterial({
-      map: texture,
+    const glyph = GLYPHS[letter.char] || GLYPHS.Т;
+
+    const bodyMaterial = new T3.MeshStandardMaterial({
       color,
-      alphaTest: 0.45,
-      roughness: 0.55,
-      metalness: 0.05
+      roughness: 0.38,
+      metalness: 0.16,
+      emissive: color.clone().multiplyScalar(0.18),
+      emissiveIntensity: 0.35
     });
 
-    const backMaterial = new T.MeshStandardMaterial({
-      map: texture,
-      color: new T.Color(color).multiplyScalar(0.7),
-      alphaTest: 0.45,
-      roughness: 0.6
-    });
+    const body = new T3.Mesh(this._getGlyphGeometry(letter.char), bodyMaterial);
+    body.castShadow = true;
+    body.receiveShadow = true;
 
-    const body = new T.Group();
+    const bodyPivot = new T3.Group();
+    bodyPivot.position.y = LEG_LENGTH;
+    bodyPivot.add(body);
 
-    const front = new T.Mesh(this._geometries.glyph, glyphMaterial);
-    front.position.z = 0.055;
-    front.castShadow = true;
+    group.add(bodyPivot);
 
-    const back = new T.Mesh(this._geometries.glyph, backMaterial);
-    back.position.z = -0.055;
-    back.rotation.y = Math.PI;
-
-    body.add(front);
-    body.add(back);
-
-    body.position.y = 0.78;
-
-    group.add(body);
-
-    // Ноги: у Г, Р, Т, Ч, Ь, Ъ, Ы выходят из основания палки.
-    const strictLeft = STRICT_LEFT_STEM.has(letter.char);
-
-    const legOffsets = strictLeft
-      ? [-0.24, -0.08]
-      : [-0.14, 0.14];
+    // --------------------------------------------------------
+    // Ноги: бедро → колено → голень → стопа.
+    // Крепление строго внутри тела буквы.
+    // --------------------------------------------------------
 
     const legs = [];
 
-    for (const offset of legOffsets) {
-      const legPivot = new T.Group();
-      legPivot.position.set(offset, 0.34, 0);
+    for (const anchor of glyph.legs) {
+      const hipHeight = LEG_LENGTH + anchor.y * LETTER_H;
 
-      const leg = new T.Mesh(this._geometries.leg, this._materials.leg);
-      leg.position.y = -0.15;
-      leg.castShadow = true;
+      const thighLength = hipHeight * THIGH_RATIO;
+      const shinLength = hipHeight - thighLength;
 
-      const foot = new T.Mesh(this._geometries.foot, this._materials.foot);
-      foot.position.set(0, -0.3, 0.04);
+      const hip = new T3.Group();
+      hip.position.set((anchor.x - 0.5) * LETTER_W, hipHeight, 0);
 
-      legPivot.add(leg);
-      legPivot.add(foot);
+      hip.add(new T3.Mesh(this._geometries.hip, this._materials.joint));
 
-      group.add(legPivot);
-      legs.push(legPivot);
+      const thigh = new T3.Mesh(this._geometries.thigh, this._materials.leg);
+      thigh.scale.y = thighLength;
+      thigh.position.y = -thighLength / 2;
+      thigh.castShadow = true;
+
+      hip.add(thigh);
+
+      const knee = new T3.Group();
+      knee.position.y = -thighLength;
+
+      knee.add(new T3.Mesh(this._geometries.knee, this._materials.joint));
+
+      const shin = new T3.Mesh(this._geometries.shin, this._materials.leg);
+      shin.scale.y = shinLength;
+      shin.position.y = -shinLength / 2;
+      shin.castShadow = true;
+
+      knee.add(shin);
+
+      const ankle = new T3.Group();
+      ankle.position.y = -shinLength;
+
+      const foot = new T3.Mesh(this._geometries.foot, this._materials.foot);
+      foot.position.set(0, 0.015, 0.030);
+      foot.castShadow = true;
+
+      ankle.add(foot);
+      knee.add(ankle);
+      hip.add(knee);
+
+      group.add(hip);
+
+      legs.push({ hip, knee, ankle, thighLength, shinLength });
     }
 
-    // Глаза.
-    const eyes = new T.Group();
-    eyes.position.set(strictLeft ? -0.14 : 0, 1.02, 0.09);
+    // --------------------------------------------------------
+    // Глаза строго на теле у верхней кромки.
+    // --------------------------------------------------------
 
-    const pupils = [];
+    const eyes = [];
 
-    for (const dx of [-0.1, 0.1]) {
-      const eye = new T.Mesh(this._geometries.eye, this._materials.eye);
-      eye.position.x = dx;
+    for (const anchor of glyph.eyes) {
+      const eyeGroup = new T3.Group();
 
-      const pupil = new T.Mesh(this._geometries.pupil, this._materials.pupil);
-      pupil.position.set(dx, 0, 0.06);
+      eyeGroup.position.set(
+        (anchor.x - 0.5) * LETTER_W,
+        LEG_LENGTH + anchor.y * LETTER_H,
+        LETTER_DEPTH / 2 + 0.020
+      );
 
-      eyes.add(eye);
-      eyes.add(pupil);
+      const sclera = new T3.Mesh(this._geometries.eye, this._materials.eye);
+      sclera.scale.set(1, 1, 0.70);
 
-      pupils.push(pupil);
+      const pupil = new T3.Mesh(this._geometries.pupil, this._materials.pupil);
+      pupil.position.z = 0.030;
+
+      const brow = new T3.Mesh(this._geometries.brow, this._materials.brow);
+      brow.position.set(0, 0.058, 0.012);
+
+      eyeGroup.add(sclera);
+      eyeGroup.add(pupil);
+      eyeGroup.add(brow);
+
+      group.add(eyeGroup);
+
+      eyes.push({ group: eyeGroup, pupil, brow, sclera });
     }
 
-    group.add(eyes);
+    const accessory = this._createAccessory(personality.accessory, glyph, hue);
 
-    // Тросточка для Ы.
+    if (accessory) {
+      group.add(accessory);
+    }
+
+    // Тросточка у Ы.
     let cane = null;
 
-    if (letter.char === "Ы") {
-      cane = new T.Group();
+    if (glyph.cane) {
+      cane = new T3.Group();
 
-      const stick = new T.Mesh(this._geometries.cane, this._materials.cane);
-      stick.position.y = -0.3;
+      const caneLength = LEG_LENGTH + 0.42 * LETTER_H;
 
-      const handle = new T.Mesh(this._geometries.caneHandle, this._materials.cane);
+      const stick = new T3.Mesh(this._geometries.cane, this._materials.cane);
+      stick.scale.y = caneLength;
+      stick.position.y = -caneLength / 2;
+
+      const handle = new T3.Mesh(this._geometries.caneHandle, this._materials.cane);
       handle.rotation.z = Math.PI / 2;
-      handle.position.y = 0.01;
 
       cane.add(stick);
       cane.add(handle);
 
-      cane.position.set(0.3, 0.62, 0.06);
-      cane.rotation.z = -0.12;
+      cane.position.set(LETTER_W * 0.52, LEG_LENGTH + 0.42 * LETTER_H, 0.06);
 
       group.add(cane);
     }
@@ -380,25 +949,203 @@ class EntityViewClass {
 
     return {
       group,
-      body,
+      bodyPivot,
+      bodyMaterial,
       legs,
       eyes,
-      pupils,
       cane,
-      glyphMaterial,
-      backMaterial,
-      blinkTimer: 1 + Math.random() * 4,
+      hue,
+      personality,
+      glyph,
+      blinkTimer: 1 + Math.random() * 3,
       blinkPhase: 0,
       walkPhase: Math.random() * Math.PI * 2,
+      laughTimer: 0,
+      lastLaughRemaining: 0,
       lastX: letter.worldX,
       lastZ: letter.worldZ,
-      facing: 0
+      facing: 0,
+      offsetX: 0,
+      offsetZ: 0,
+      scale: LETTER_SCALE
     };
   }
 
-  _updateLetterView(view, letter, delta) {
-    const stage = letter.getLifeStage();
+  _createAccessory(kind, glyph, hue) {
+    const T3 = this.THREE;
 
+    if (kind === "none" || !glyph.eyes.length) {
+      return null;
+    }
+
+    const accent = new T3.Color();
+    accent.setHSL(((hue + 168) % 360) / 360, 0.72, 0.52);
+
+    const material = new T3.MeshStandardMaterial({
+      color: accent,
+      roughness: 0.45,
+      metalness: 0.2
+    });
+
+    const anchor = glyph.eyes[0];
+
+    const eyeX = (anchor.x - 0.5) * LETTER_W;
+    const eyeY = LEG_LENGTH + anchor.y * LETTER_H;
+
+    if (kind === "cap") {
+      const cap = new T3.Group();
+
+      const brim = new T3.Mesh(this._geometries.capBrim, material);
+      const top = new T3.Mesh(this._geometries.capTop, material);
+      top.position.y = 0.055;
+
+      cap.add(brim);
+      cap.add(top);
+
+      cap.position.set(eyeX, eyeY + 0.105, 0);
+      cap.rotation.z = 0.12;
+
+      return cap;
+    }
+
+    if (kind === "glasses") {
+      const glasses = new T3.Group();
+
+      for (const eye of glyph.eyes) {
+        const ring = new T3.Mesh(this._geometries.glassRing, material);
+
+        ring.position.set(
+          (eye.x - 0.5) * LETTER_W,
+          LEG_LENGTH + eye.y * LETTER_H,
+          LETTER_DEPTH / 2 + 0.040
+        );
+
+        glasses.add(ring);
+      }
+
+      return glasses;
+    }
+
+    if (kind === "scarf") {
+      const scarf = new T3.Mesh(this._geometries.scarf, material);
+      scarf.rotation.x = Math.PI / 2;
+      scarf.scale.set(1, 1, 0.45);
+      scarf.position.set(0, LEG_LENGTH + 0.06 * LETTER_H, 0);
+
+      return scarf;
+    }
+
+    const bow = new T3.Group();
+
+    for (const side of [-1, 1]) {
+      const cone = new T3.Mesh(this._geometries.bow, material);
+      cone.rotation.z = (side * Math.PI) / 2;
+      cone.position.x = side * 0.05;
+      bow.add(cone);
+    }
+
+    bow.position.set(eyeX, eyeY + 0.075, LETTER_DEPTH / 2);
+
+    return bow;
+  }
+
+  // ==========================================================
+  // Размер по возрасту
+  // ==========================================================
+
+  _ageScale(letter) {
+    const stage =
+      typeof letter.getLifeStage === "function" ? letter.getLifeStage() : null;
+
+    if (stage === LETTER_LIFE_STAGE.ADULT || stage === LETTER_LIFE_STAGE.STAR) {
+      return 1;
+    }
+
+    const age = Number.isFinite(letter.ageDays) ? letter.ageDays : 0;
+
+    if (age <= 1) {
+      return 0.44 + age * 0.08;
+    }
+
+    if (age <= 6) {
+      return 0.52 + ((age - 1) / 5) * 0.16;
+    }
+
+    if (age <= 16) {
+      return 0.68 + ((age - 6) / 10) * 0.32;
+    }
+
+    return 1;
+  }
+
+  // ==========================================================
+  // Несколько букв в одной клетке
+  // ==========================================================
+
+  _layoutCells(letters) {
+    this._cellLayout.clear();
+
+    const buckets = new Map();
+
+    for (const letter of letters) {
+      if (!letter || letter.isStar) {
+        continue;
+      }
+
+      const key = `${letter.tileX},${letter.tileZ}`;
+
+      if (!buckets.has(key)) {
+        buckets.set(key, []);
+      }
+
+      buckets.get(key).push(letter);
+    }
+
+    for (const bucket of buckets.values()) {
+      bucket.sort((a, b) => String(a.id).localeCompare(String(b.id)));
+
+      bucket.forEach((letter, index) => {
+        this._cellLayout.set(letter.id, { index, count: bucket.length });
+      });
+    }
+  }
+
+  _slotOffset(index, count) {
+    if (count <= 1 || index === 0) {
+      return { x: 0, z: 0 };
+    }
+
+    const ring = Math.floor((index - 1) / 6) + 1;
+    const slot = (index - 1) % 6;
+
+    const angle = (slot / 6) * Math.PI * 2 + ring * 0.5;
+    const radius = Math.min(0.17, 0.075 * ring);
+
+    return { x: Math.cos(angle) * radius, z: Math.sin(angle) * radius };
+  }
+
+  // ==========================================================
+  // Смех
+  // ==========================================================
+
+  /**
+   * Запустить анимацию смеха вручную.
+   *
+   * @param {string} letterId
+   */
+  playLaugh(letterId) {
+    const view = this.letterViews.get(letterId);
+
+    if (view) {
+      view.laughTimer = LAUGH_SECONDS;
+    }
+  }
+
+  // ==========================================================
+  // Обновление буквы
+  // ==========================================================
+
+  _updateLetterView(view, letter, delta) {
     const hidden =
       !letter.active ||
       letter.isStar ||
@@ -412,10 +1159,24 @@ class EntityViewClass {
       return;
     }
 
-    const scale = LIFE_SCALE[stage] || 1;
+    const scale = this._ageScale(letter) * LETTER_SCALE;
 
+    view.scale = scale;
     view.group.scale.setScalar(scale);
-    view.group.position.set(letter.worldX, 0.06, letter.worldZ);
+
+    const slot = this._cellLayout.get(letter.id);
+    const offset = slot ? this._slotOffset(slot.index, slot.count) : { x: 0, z: 0 };
+
+    const offsetK = Math.min(1, delta * 7);
+
+    view.offsetX += (offset.x - view.offsetX) * offsetK;
+    view.offsetZ += (offset.z - view.offsetZ) * offsetK;
+
+    view.group.position.set(
+      letter.worldX + view.offsetX,
+      0.06,
+      letter.worldZ + view.offsetZ
+    );
 
     const dx = letter.worldX - view.lastX;
     const dz = letter.worldZ - view.lastZ;
@@ -429,17 +1190,16 @@ class EntityViewClass {
     if (camera) {
       this._cameraPosition.copy(camera.position);
 
-      const distance = Math.hypot(
-        this._cameraPosition.x - letter.worldX,
-        this._cameraPosition.z - letter.worldZ
-      );
-
-      detailed = distance < DETAIL_DISTANCE;
+      detailed =
+        Math.hypot(
+          this._cameraPosition.x - letter.worldX,
+          this._cameraPosition.z - letter.worldZ
+        ) < DETAIL_DISTANCE;
     }
 
-    const moving = letter.state === LETTER_STATE.MOVING && moved > 0.0005;
+    const moving = letter.state === LETTER_STATE.MOVING && moved > 0.0004;
 
-    if (moved > 0.0005) {
+    if (moved > 0.0004) {
       const target = Math.atan2(dx, dz);
 
       let diff = target - view.facing;
@@ -447,7 +1207,7 @@ class EntityViewClass {
       while (diff > Math.PI) diff -= Math.PI * 2;
       while (diff < -Math.PI) diff += Math.PI * 2;
 
-      view.facing += diff * Math.min(1, delta * 10);
+      view.facing += diff * Math.min(1, delta * 11);
     }
 
     view.group.rotation.y = view.facing;
@@ -455,69 +1215,173 @@ class EntityViewClass {
     view.lastX = letter.worldX;
     view.lastZ = letter.worldZ;
 
+    const p = view.personality;
+
+    const mood = typeof letter.getMood === "function" ? letter.getMood() : 5;
+    const moodNorm = Math.max(0, Math.min(1, mood / 10));
+
+    view.bodyMaterial.emissiveIntensity = 0.18 + moodNorm * 0.42;
+
+    // Кнопка «Рассмешить» добавляет букве эффект смеха.
+    let laughRemaining = 0;
+
+    if (Array.isArray(letter.moodEffects)) {
+      for (const effect of letter.moodEffects) {
+        if (effect && effect.id === "laugh") {
+          laughRemaining = Math.max(
+            laughRemaining,
+            Number(effect.remainingGameSeconds) || 0
+          );
+        }
+      }
+    }
+
+    if (laughRemaining > view.lastLaughRemaining + 60) {
+      view.laughTimer = LAUGH_SECONDS;
+    }
+
+    view.lastLaughRemaining = laughRemaining;
+
     if (!detailed) {
-      view.body.position.y = 0.78;
-      view.legs[0].rotation.x = 0;
-      view.legs[1].rotation.x = 0;
+      view.bodyPivot.position.y = LEG_LENGTH;
+
+      for (const leg of view.legs) {
+        leg.hip.rotation.x = 0;
+        leg.knee.rotation.x = 0.05;
+        leg.ankle.rotation.x = -0.05;
+      }
+
+      for (const eye of view.eyes) {
+        eye.group.scale.y = 1;
+      }
+
       return;
     }
 
-    // Ходьба и покачивание.
+    // --------------------------------------------------------
+    // Анимация смеха
+    // --------------------------------------------------------
+
+    if (view.laughTimer > 0) {
+      view.laughTimer = Math.max(0, view.laughTimer - delta);
+
+      const t = 1 - view.laughTimer / LAUGH_SECONDS;
+
+      const hop = Math.abs(Math.sin(t * Math.PI * 3)) * 0.17;
+
+      view.bodyPivot.position.y = LEG_LENGTH + hop;
+      view.bodyPivot.rotation.z = Math.sin(t * Math.PI * 7) * 0.24;
+      view.bodyPivot.rotation.x = -0.16 * Math.abs(Math.sin(t * Math.PI * 3));
+
+      view.group.rotation.y = view.facing + Math.sin(t * Math.PI * 2) * 0.55;
+
+      view.legs.forEach((leg, index) => {
+        const phase = t * Math.PI * 6 + index * Math.PI;
+
+        leg.hip.rotation.x = Math.sin(phase) * 0.42;
+        leg.knee.rotation.x = Math.max(0, -Math.cos(phase)) * 0.9;
+        leg.ankle.rotation.x = -(leg.hip.rotation.x + leg.knee.rotation.x) * 0.6;
+      });
+
+      for (const eye of view.eyes) {
+        eye.group.scale.y = 0.34;
+        eye.pupil.position.x = 0;
+        eye.pupil.position.y = 0.012;
+        eye.brow.position.y = 0.078;
+        eye.brow.rotation.z = 0;
+      }
+
+      view.bodyMaterial.emissiveIntensity = 0.95;
+
+      if (view.cane) {
+        view.cane.rotation.z = Math.sin(t * Math.PI * 8) * 0.35;
+      }
+
+      return;
+    }
+
+    // --------------------------------------------------------
+    // Обычная пластика
+    // --------------------------------------------------------
+
     if (moving) {
-      view.walkPhase += delta * 11;
+      view.walkPhase += delta * 10.5 * p.cadence;
 
-      const swing = Math.sin(view.walkPhase) * 0.55;
+      view.legs.forEach((leg, index) => {
+        const phase = view.walkPhase + index * Math.PI;
 
-      view.legs[0].rotation.x = swing;
-      view.legs[1].rotation.x = -swing;
+        const swing = Math.sin(phase) * 0.50 * p.bounce;
+        const bend = Math.max(0, -Math.cos(phase)) * 0.85 * p.bounce;
 
-      view.body.position.y = 0.78 + Math.abs(Math.sin(view.walkPhase)) * 0.045;
-      view.body.rotation.z = Math.sin(view.walkPhase) * 0.04;
+        leg.hip.rotation.x = swing;
+        leg.knee.rotation.x = bend;
+        leg.ankle.rotation.x = -(swing + bend) * 0.65;
+      });
+
+      view.bodyPivot.position.y =
+        LEG_LENGTH + Math.abs(Math.sin(view.walkPhase)) * 0.036 * p.bounce;
+
+      view.bodyPivot.rotation.z = Math.sin(view.walkPhase) * 0.045 * p.sway;
+      view.bodyPivot.rotation.x = 0.05 * p.bounce;
     } else if (letter.state === LETTER_STATE.WORKING) {
-      view.walkPhase += delta * 16;
+      view.walkPhase += delta * 15 * p.cadence;
 
-      view.legs[0].rotation.x = 0;
-      view.legs[1].rotation.x = 0;
+      for (const leg of view.legs) {
+        leg.hip.rotation.x *= 0.82;
+        leg.knee.rotation.x += (0.08 - leg.knee.rotation.x) * 0.2;
+        leg.ankle.rotation.x = -leg.knee.rotation.x * 0.6;
+      }
 
-      view.body.position.y = 0.78 + Math.sin(view.walkPhase) * 0.014;
-      view.body.rotation.z = Math.sin(view.walkPhase * 0.5) * 0.02;
+      view.bodyPivot.position.y = LEG_LENGTH + Math.sin(view.walkPhase) * 0.014;
+      view.bodyPivot.rotation.z = Math.sin(view.walkPhase * 0.5) * 0.022;
+      view.bodyPivot.rotation.x = 0.02;
     } else {
-      view.walkPhase += delta * 2.2;
+      view.walkPhase += delta * 2.1 * p.cadence;
 
-      view.legs[0].rotation.x *= 0.85;
-      view.legs[1].rotation.x *= 0.85;
+      for (const leg of view.legs) {
+        leg.hip.rotation.x *= 0.85;
+        leg.knee.rotation.x += (0.07 - leg.knee.rotation.x) * 0.12;
+        leg.ankle.rotation.x = -leg.knee.rotation.x * 0.6;
+      }
 
-      view.body.position.y = 0.78 + Math.sin(view.walkPhase) * 0.012;
-      view.body.rotation.z *= 0.9;
+      view.bodyPivot.position.y =
+        LEG_LENGTH + Math.sin(view.walkPhase) * 0.012 * p.sway;
+
+      view.bodyPivot.rotation.z = Math.sin(view.walkPhase * 0.7) * 0.028 * p.sway;
+      view.bodyPivot.rotation.x *= 0.9;
     }
 
-    // Взгляд.
-    const lookX = moving ? Math.sin(view.facing) * 0.02 : 0;
-    const lookY = letter.state === LETTER_STATE.LEISURE ? 0.012 : 0;
+    const lookX = moving ? 0.014 : Math.sin(this._time * p.curiosity) * 0.010;
+    const lookY = (moodNorm - 0.5) * 0.014;
 
-    for (const pupil of view.pupils) {
-      pupil.position.y = lookY;
-      pupil.position.z = 0.06 + Math.abs(lookX) * 0.2;
-    }
-
-    // Моргание.
     view.blinkTimer -= delta;
 
     if (view.blinkTimer <= 0) {
-      view.blinkPhase = 0.13;
-      view.blinkTimer = 2.4 + Math.random() * 4.5;
+      view.blinkPhase = 0.12;
+      view.blinkTimer = p.blinkRate + Math.random() * 2.4;
     }
 
     if (view.blinkPhase > 0) {
       view.blinkPhase -= delta;
-      view.eyes.scale.y = 0.12;
-    } else {
-      view.eyes.scale.y = 1;
     }
 
-    // Тросточка покачивается при ходьбе.
+    const lidScale = view.blinkPhase > 0 ? 0.14 : 1;
+
+    for (const eye of view.eyes) {
+      eye.group.scale.y = lidScale;
+
+      eye.pupil.position.x = lookX;
+      eye.pupil.position.y = lookY;
+
+      eye.brow.position.y = 0.054 + (moodNorm - 0.5) * 0.020;
+      eye.brow.rotation.z =
+        (0.26 - moodNorm * 0.34) * (eye.group.position.x >= 0 ? 1 : -1);
+    }
+
     if (view.cane) {
-      view.cane.rotation.z = -0.12 + (moving ? Math.sin(view.walkPhase) * 0.12 : 0);
+      view.cane.rotation.z = moving
+        ? Math.sin(view.walkPhase) * 0.16
+        : Math.sin(this._time * 1.4) * 0.03;
     }
   }
 
@@ -526,10 +1390,10 @@ class EntityViewClass {
   // ==========================================================
 
   _createVehicleView(vehicle) {
-    const T = this.THREE;
+    const T3 = this.THREE;
 
-    const group = new T.Group();
-    const body = new T.Group();
+    const group = new T3.Group();
+    const body = new T3.Group();
 
     group.add(body);
 
@@ -539,7 +1403,7 @@ class EntityViewClass {
 
     const length = isBus || isTram ? 1.86 : 0.86;
     const width = isBus || isTram ? 0.78 : 0.68;
-    const height = isBus ? 0.72 : isTram ? 0.5 : 0.46;
+    const height = isBus ? 0.72 : isTram ? 0.50 : 0.46;
 
     const color = isBus
       ? 0xffd34d
@@ -547,37 +1411,34 @@ class EntityViewClass {
         ? 0x8fd3ff
         : isAmbulance
           ? 0xf6f8fc
-          : this._letterColor(vehicle.id.slice(-1));
+          : new T3.Color().setHSL((hashString(vehicle.id) % 360) / 360, 0.62, 0.55);
 
-    const bodyMaterial = new T.MeshStandardMaterial({
+    const bodyMaterial = new T3.MeshStandardMaterial({
       color,
       roughness: isTram ? 0.35 : 0.5,
       metalness: 0.2
     });
 
-    const hull = new T.Mesh(this._geometries.body, bodyMaterial);
+    const hull = new T3.Mesh(this._geometries.body, bodyMaterial);
     hull.scale.set(width, height, length);
-    hull.position.y = isTram ? 0.2 : 0.34;
+    hull.position.y = isTram ? 0.20 : 0.34;
     hull.castShadow = true;
     hull.receiveShadow = true;
 
     body.add(hull);
 
-    // Кабина / рубка.
-    const cabin = new T.Mesh(this._geometries.body, bodyMaterial);
+    const cabin = new T3.Mesh(this._geometries.body, bodyMaterial);
     cabin.scale.set(width * 0.9, height * 0.62, length * (isBus ? 0.28 : 0.5));
-    cabin.position.set(0, isTram ? 0.5 : 0.72, isBus ? length * 0.3 : 0);
+    cabin.position.set(0, isTram ? 0.50 : 0.72, isBus ? length * 0.3 : 0);
     cabin.castShadow = true;
 
     body.add(cabin);
 
-    // Окна.
     const windowCount = isBus ? 4 : isTram ? 3 : 1;
 
     for (let i = 0; i < windowCount; i += 1) {
       for (const side of [-1, 1]) {
-        const win = new T.Mesh(this._geometries.window, this._materials.glass);
-
+        const win = new T3.Mesh(this._geometries.window, this._materials.glass);
         const step = length / (windowCount + 1);
 
         win.position.set(
@@ -592,38 +1453,31 @@ class EntityViewClass {
       }
     }
 
-    // Фары.
-    const headlights = [];
-
     for (const dx of [-width * 0.3, width * 0.3]) {
-      const light = new T.Mesh(this._geometries.headlight, this._materials.headlight);
-      light.position.set(dx, isTram ? 0.26 : 0.3, length / 2 + 0.02);
-
+      const light = new T3.Mesh(this._geometries.headlight, this._materials.headlight);
+      light.position.set(dx, isTram ? 0.26 : 0.30, length / 2 + 0.02);
       body.add(light);
-      headlights.push(light);
     }
 
-    // Стоп-сигналы.
     const brakes = [];
 
     for (const dx of [-width * 0.3, width * 0.3]) {
-      const brake = new T.Mesh(this._geometries.headlight, this._materials.brake.clone());
+      const brake = new T3.Mesh(this._geometries.headlight, this._materials.brake.clone());
       brake.position.set(dx, isTram ? 0.26 : 0.32, -length / 2 - 0.02);
-
       body.add(brake);
       brakes.push(brake);
     }
 
-    // Колёса.
     const wheels = [];
 
     if (!isTram) {
-      const positions = isBus
-        ? [[-width / 2, length * 0.3], [width / 2, length * 0.3], [-width / 2, -length * 0.3], [width / 2, -length * 0.3]]
-        : [[-width / 2, length * 0.28], [width / 2, length * 0.28], [-width / 2, -length * 0.28], [width / 2, -length * 0.28]];
-
-      for (const [dx, dz] of positions) {
-        const wheel = new T.Mesh(this._geometries.wheel, this._materials.wheel);
+      for (const [dx, dz] of [
+        [-width / 2, length * 0.3],
+        [width / 2, length * 0.3],
+        [-width / 2, -length * 0.3],
+        [width / 2, -length * 0.3]
+      ]) {
+        const wheel = new T3.Mesh(this._geometries.wheel, this._materials.wheel);
         wheel.rotation.z = Math.PI / 2;
         wheel.position.set(dx, 0.12, dz);
         wheel.castShadow = true;
@@ -633,24 +1487,21 @@ class EntityViewClass {
       }
     }
 
-    // Дверь автобуса.
     let door = null;
 
     if (isBus) {
-      door = new T.Mesh(this._geometries.body, this._materials.glass);
-      door.scale.set(0.03, 0.5, 0.34);
+      door = new T3.Mesh(this._geometries.body, this._materials.glass);
+      door.scale.set(0.03, 0.50, 0.34);
       door.position.set(width / 2 + 0.01, 0.42, length * 0.12);
-
       body.add(door);
     }
 
-    // Мигалка и крест скорой.
     let beacon = null;
 
     if (isAmbulance) {
-      beacon = new T.Mesh(
+      beacon = new T3.Mesh(
         this._geometries.beacon,
-        new T.MeshStandardMaterial({
+        new T3.MeshStandardMaterial({
           color: 0x6f8bff,
           emissive: 0x3355ff,
           emissiveIntensity: 1
@@ -661,11 +1512,11 @@ class EntityViewClass {
       body.add(beacon);
 
       for (const side of [-1, 1]) {
-        const horizontal = new T.Mesh(this._geometries.cross, this._materials.cross);
+        const horizontal = new T3.Mesh(this._geometries.cross, this._materials.cross);
         horizontal.position.set(side * (width / 2 + 0.01), 0.42, -0.05);
         horizontal.rotation.y = Math.PI / 2;
 
-        const vertical = new T.Mesh(this._geometries.cross, this._materials.cross);
+        const vertical = new T3.Mesh(this._geometries.cross, this._materials.cross);
         vertical.scale.set(0.3, 3.2, 1);
         vertical.position.copy(horizontal.position);
         vertical.rotation.y = Math.PI / 2;
@@ -675,15 +1526,13 @@ class EntityViewClass {
       }
     }
 
-    // Кильватерный след.
     let wake = null;
 
     if (isTram) {
-      wake = new T.Mesh(this._geometries.wake, this._materials.wake.clone());
+      wake = new T3.Mesh(this._geometries.wake, this._materials.wake.clone());
       wake.rotation.x = -Math.PI / 2;
       wake.scale.set(0.8, 1.6, 1);
       wake.position.set(0, 0.03, -length * 0.75);
-
       body.add(wake);
     }
 
@@ -695,7 +1544,6 @@ class EntityViewClass {
     return {
       group,
       body,
-      hull,
       wheels,
       brakes,
       door,
@@ -705,7 +1553,8 @@ class EntityViewClass {
       facing: 0,
       wheelSpin: 0,
       lastX: vehicle.worldX,
-      lastZ: vehicle.worldZ
+      lastZ: vehicle.worldZ,
+      scale: 1
     };
   }
 
@@ -718,9 +1567,7 @@ class EntityViewClass {
 
     const isTram = vehicle.type === VEHICLE_TYPE.RIVER_TRAM;
 
-    const baseY = isTram ? -0.04 : 0.02;
-
-    view.group.position.set(vehicle.worldX, baseY, vehicle.worldZ);
+    view.group.position.set(vehicle.worldX, isTram ? -0.04 : 0.02, vehicle.worldZ);
 
     const dx = vehicle.worldX - view.lastX;
     const dz = vehicle.worldZ - view.lastZ;
@@ -735,7 +1582,6 @@ class EntityViewClass {
       while (diff > Math.PI) diff -= Math.PI * 2;
       while (diff < -Math.PI) diff += Math.PI * 2;
 
-      // Плавный поворот на перекрёстках и на воде.
       view.facing += diff * Math.min(1, delta * 5.5);
     }
 
@@ -744,7 +1590,6 @@ class EntityViewClass {
     view.lastX = vehicle.worldX;
     view.lastZ = vehicle.worldZ;
 
-    // Колёса.
     if (view.wheels.length) {
       view.wheelSpin += moved * 9;
 
@@ -753,7 +1598,6 @@ class EntityViewClass {
       }
     }
 
-    // Стоп-сигналы.
     const braking =
       vehicle.state === VEHICLE_STATE.WAITING ||
       vehicle.state === VEHICLE_STATE.BOARDING ||
@@ -764,17 +1608,15 @@ class EntityViewClass {
       brake.material.emissiveIntensity = braking ? 1.5 : 0.25;
     }
 
-    // Двери.
     if (view.door) {
       const open = vehicle.state === VEHICLE_STATE.BOARDING;
 
-      view.door.position.z += ((open ? 0.3 : 0.12) * 1.86 - view.door.position.z) *
-        Math.min(1, delta * 8);
+      view.door.position.z +=
+        ((open ? 0.30 : 0.12) * 1.86 - view.door.position.z) * Math.min(1, delta * 8);
 
       view.door.scale.x = open ? 0.015 : 0.03;
     }
 
-    // Мигалка.
     if (view.beacon) {
       const flash = Math.sin(this._time * 12) > 0;
 
@@ -782,7 +1624,6 @@ class EntityViewClass {
       view.beacon.material.emissiveIntensity = flash ? 1.8 : 0.9;
     }
 
-    // След на воде и покачивание.
     if (isTram) {
       view.body.position.y = Math.sin(this._time * 2.2 + vehicle.tileX) * 0.025;
       view.body.rotation.z = Math.sin(this._time * 1.7) * 0.02;
@@ -793,13 +1634,11 @@ class EntityViewClass {
       }
     }
 
-    // ДТП: корпус наклонён и подсвечен.
     if (vehicle.state === VEHICLE_STATE.ACCIDENT) {
       view.body.rotation.z = Math.sin(this._time * 20) * 0.06;
-      view.bodyMaterial.emissive = view.bodyMaterial.emissive || new this.THREE.Color();
       view.bodyMaterial.emissive.setHex(0x5a1010);
       view.bodyMaterial.emissiveIntensity = 0.6;
-    } else if (view.bodyMaterial.emissive) {
+    } else {
       view.bodyMaterial.emissive.setHex(0x000000);
       view.bodyMaterial.emissiveIntensity = 0;
     }
@@ -810,20 +1649,20 @@ class EntityViewClass {
   // ==========================================================
 
   _createRabbitView(rabbit) {
-    const T = this.THREE;
+    const T3 = this.THREE;
 
-    const group = new T.Group();
-    const body = new T.Group();
+    const group = new T3.Group();
+    const body = new T3.Group();
 
-    const torso = new T.Mesh(this._geometries.rabbitBody, this._materials.rabbitFur);
+    const torso = new T3.Mesh(this._geometries.rabbitBody, this._materials.rabbitFur);
     torso.scale.set(1, 0.85, 1.25);
     torso.position.y = 0.16;
     torso.castShadow = true;
 
-    const head = new T.Mesh(this._geometries.rabbitHead, this._materials.rabbitFur);
+    const head = new T3.Mesh(this._geometries.rabbitHead, this._materials.rabbitFur);
     head.position.set(0, 0.26, 0.16);
 
-    const tail = new T.Mesh(this._geometries.rabbitTail, this._materials.rabbitFur);
+    const tail = new T3.Mesh(this._geometries.rabbitTail, this._materials.rabbitFur);
     tail.position.set(0, 0.18, -0.18);
 
     body.add(torso);
@@ -833,8 +1672,8 @@ class EntityViewClass {
     const ears = [];
 
     for (const dx of [-0.045, 0.045]) {
-      const ear = new T.Mesh(this._geometries.rabbitEar, this._materials.rabbitEar);
-      ear.position.set(dx, 0.4, 0.13);
+      const ear = new T3.Mesh(this._geometries.rabbitEar, this._materials.rabbitEar);
+      ear.position.set(dx, 0.40, 0.13);
       ear.rotation.x = -0.15;
 
       body.add(ear);
@@ -855,7 +1694,8 @@ class EntityViewClass {
       hopPhase: Math.random() * Math.PI * 2,
       lastX: rabbit.worldX,
       lastZ: rabbit.worldZ,
-      facing: 0
+      facing: 0,
+      scale: 1
     };
   }
 
@@ -916,7 +1756,7 @@ class EntityViewClass {
       return;
     }
 
-    const delta = Math.max(0, Math.min(0.1, deltaSeconds || 0));
+    const delta = Math.max(0, Math.min(0.05, deltaSeconds || 0));
 
     this._time += delta;
 
@@ -928,6 +1768,9 @@ class EntityViewClass {
 
   _syncLetters(delta) {
     const letters = EntityManager.getEntitiesByCategory(ENTITY_CATEGORY.LETTER);
+
+    this._layoutCells(letters);
+
     const alive = new Set();
 
     for (const letter of letters) {
@@ -1018,15 +1861,10 @@ class EntityViewClass {
       return;
     }
 
-    let view = null;
-
-    if (selection.type === "letter") {
-      view = this.letterViews.get(selection.id);
-    } else if (selection.type === "vehicle") {
-      view = this.vehicleViews.get(selection.id);
-    } else if (selection.type === "rabbit") {
-      view = this.rabbitViews.get(selection.id);
-    }
+    const view =
+      this.letterViews.get(selection.id) ||
+      this.vehicleViews.get(selection.id) ||
+      this.rabbitViews.get(selection.id);
 
     if (!view || !view.group.visible) {
       this._highlight.visible = false;
@@ -1034,15 +1872,11 @@ class EntityViewClass {
     }
 
     this._highlight.visible = true;
-    this._highlight.position.set(
-      view.group.position.x,
-      0.18,
-      view.group.position.z
+    this._highlight.position.set(view.group.position.x, 0.18, view.group.position.z);
+
+    this._highlight.scale.setScalar(
+      (1 + Math.sin(this._time * 4) * 0.06) * (view.scale || 1)
     );
-
-    const pulse = 1 + Math.sin(this._time * 4) * 0.06;
-
-    this._highlight.scale.setScalar(pulse);
   }
 
   // ==========================================================
@@ -1056,6 +1890,8 @@ class EntityViewClass {
       [this.rabbitViews, this.groups.rabbits]
     ];
 
+    const sharedMaterials = Object.values(this._materials);
+
     for (const [map, parent] of collections) {
       const view = map.get(id);
 
@@ -1067,13 +1903,14 @@ class EntityViewClass {
       parent.remove(view.group);
 
       view.group.traverse((object) => {
-        if (
-          object.material &&
-          !Object.values(this._materials).includes(object.material)
-        ) {
+        if (object.material && !sharedMaterials.includes(object.material)) {
           object.material.dispose();
         }
       });
+
+      if (Number.isFinite(view.hue)) {
+        this.usedHues.delete(view.hue);
+      }
 
       map.delete(id);
     }
@@ -1092,6 +1929,9 @@ class EntityViewClass {
       this._removeView(id);
     }
 
+    this.usedHues.clear();
+    this._cellLayout.clear();
+
     this._highlight.visible = false;
   }
 
@@ -1105,9 +1945,6 @@ class EntityViewClass {
   }
 }
 
-/**
- * Единый экземпляр визуализации сущностей.
- */
 export const EntityView = new EntityViewClass();
 
 export default EntityView;

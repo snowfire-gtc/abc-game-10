@@ -1,10 +1,13 @@
 // ============================================================
 // БУКВОГРАД
-// Печать слов: гарантированные собираемые заказы
+// Печать слов на площади типографии
 // Файл: js/printing/PrintingSystem.js
 // ============================================================
 
-import CONFIG, { getTypographySize } from "../config.js";
+import CONFIG, {
+  getTypographySize,
+  getPrintDuration
+} from "../config.js";
 
 import { EventBus } from "../core/EventBus.js";
 import { EVENTS } from "../core/EventNames.js";
@@ -32,15 +35,8 @@ export const PRINT_JOB_STATE = Object.freeze({
   FAILED: "failed"
 });
 
-const PRINT_SECONDS_PER_LETTER = 4;
-
 const MIN_ORDERS = 2;
 
-/**
- * Короткие настоящие слова русского языка.
- * Из стартового состава Д, Т, Н, А, О собираются:
- * ДА, ДО, НА, НО, ОТ, ТО, ТА, ОН.
- */
 const SHORT_WORDS = Object.freeze([
   "ДА", "ДО", "НА", "НО", "ОТ", "ТО", "ТА", "ОН",
   "АХ", "АЙ", "АУ", "БА", "БО", "ВО", "МА", "МО",
@@ -66,6 +62,17 @@ class PrintingSystemClass {
   _bindEvents() {
     EventBus.on(EVENTS.WORLD.GENERATED, (summary) => {
       this._onWorldGenerated(summary);
+    });
+
+    EventBus.on(EVENTS.BUILDING.PLACED, (payload) => {
+      if (payload && payload.type === "typography") {
+        this._refreshStations();
+        this.generateDailyOrders();
+      }
+    });
+
+    EventBus.on(EVENTS.BUILDING.DEMOLISHED, () => {
+      this._refreshStations();
     });
 
     EventBus.on(EVENTS.TIME.DAY_CHANGED, () => {
@@ -94,7 +101,8 @@ class PrintingSystemClass {
       ? summary.printStations.map((station) => ({
           ...station,
           state: "free",
-          jobId: null
+          jobId: null,
+          letterId: null
         }))
       : [];
 
@@ -107,6 +115,48 @@ class PrintingSystemClass {
     this.orders = [];
 
     this.generateDailyOrders();
+  }
+
+  /**
+   * Станки берутся из площадей всех построенных типографий.
+   */
+  _refreshStations() {
+    const typographies = BuildingRegistry.getBuildingsByType("typography");
+
+    const stations = [];
+
+    for (const typography of typographies) {
+      const size = getTypographySize(typography.level || 1);
+
+      const apronZ =
+        typography.apron && Number.isFinite(typography.apron.z)
+          ? typography.apron.z
+          : typography.z + (typography.depth || 2);
+
+      for (let i = 0; i < size.stationCount; i += 1) {
+        const existing = this.stations.find(
+          (station) =>
+            station.typographyId === typography.id && station.slotIndex === i
+        );
+
+        stations.push({
+          id: `${typography.id}_station_${i}`,
+          typographyId: typography.id,
+          slotIndex: i,
+          x: typography.x + i,
+          z: apronZ,
+          state: existing ? existing.state : "free",
+          jobId: existing ? existing.jobId : null,
+          letterId: existing ? existing.letterId : null
+        });
+      }
+    }
+
+    this.stations = stations;
+
+    if (!this.typographyId && typographies.length > 0) {
+      this.typographyId = typographies[0].id;
+    }
   }
 
   // ==========================================================
@@ -124,34 +174,24 @@ class PrintingSystemClass {
       ? CONFIG.WORDS.starterDictionary
       : [];
 
-    const pool = [...dictionary, ...SHORT_WORDS];
-
-    let candidates = this._filterAssemblable(pool, maxWordLength, availableChars);
-
-    // Гарантия: минимум два собираемых заказа.
-    if (candidates.length < MIN_ORDERS) {
-      const extra = this._filterAssemblable(
-        SHORT_WORDS,
-        maxWordLength,
-        availableChars
-      );
-
-      candidates = this._unique([...candidates, ...extra]);
-    }
+    let candidates = this._filterAssemblable(
+      [...dictionary, ...SHORT_WORDS],
+      maxWordLength,
+      availableChars
+    );
 
     if (candidates.length < MIN_ORDERS) {
-      const generated = this._generateSyllables(availableChars, maxWordLength);
-      candidates = this._unique([...candidates, ...generated]);
+      candidates = this._unique([
+        ...candidates,
+        ...this._generateSyllables(availableChars, maxWordLength)
+      ]);
     }
 
     if (candidates.length === 0) {
       candidates = ["ДА", "ДО"];
     }
 
-    const maxOrders = Math.max(
-      MIN_ORDERS,
-      CONFIG.PRINTING.maxOrdersPerDay || 5
-    );
+    const maxOrders = Math.max(MIN_ORDERS, CONFIG.PRINTING.maxOrdersPerDay || 5);
 
     const ordersCount = Math.max(
       MIN_ORDERS,
@@ -241,10 +281,7 @@ class PrintingSystemClass {
           continue;
         }
 
-        const aVowel = vowels.includes(a);
-        const bVowel = vowels.includes(b);
-
-        if (aVowel === bVowel) {
+        if (vowels.includes(a) === vowels.includes(b)) {
           continue;
         }
 
@@ -280,10 +317,7 @@ class PrintingSystemClass {
 
     this.generateDailyOrders();
 
-    EventBus.emit(EVENTS.ORDERS.REROLLED, {
-      level,
-      orders: this.getOrders()
-    });
+    EventBus.emit(EVENTS.ORDERS.REROLLED, { level, orders: this.getOrders() });
 
     return true;
   }
@@ -355,7 +389,19 @@ class PrintingSystemClass {
       return false;
     }
 
-    const assignments = this._findAssignmentsForWord(order.word);
+    const typography = this._findTypographyForWord(order.word);
+
+    if (!typography) {
+      EventBus.emit(EVENTS.ORDERS.FAILED, {
+        orderId: order.id,
+        word: order.word,
+        reason: "noTypography"
+      });
+
+      return false;
+    }
+
+    const assignments = this._findAssignmentsForWord(order.word, typography);
 
     if (!assignments) {
       EventBus.emit(EVENTS.ORDERS.FAILED, {
@@ -367,7 +413,7 @@ class PrintingSystemClass {
       return false;
     }
 
-    const job = this._createJob(order, assignments);
+    const job = this._createJob(order, assignments, typography);
 
     order.status = ORDER_STATE.ACCEPTED;
 
@@ -433,18 +479,20 @@ class PrintingSystemClass {
       }
 
       if (!assignment.arrived) {
-        if (this._isLetterAtStation(letter, station)) {
+        if (this._isLetterOnStation(letter, station)) {
           assignment.arrived = true;
 
           station.state = "occupied";
           station.jobId = job.id;
+          station.letterId = letter.id;
 
           letter.setState(LETTER_STATE.WORKING);
 
           EventBus.emit(EVENTS.TYPOGRAPHY.STATION_OCCUPIED, {
             stationId: station.id,
             letterId: letter.id,
-            jobId: job.id
+            jobId: job.id,
+            slotIndex: station.slotIndex
           });
         } else {
           allArrived = false;
@@ -452,31 +500,57 @@ class PrintingSystemClass {
       }
     }
 
-    if (allArrived) {
-      job.status = PRINT_JOB_STATE.PRINTING;
-      job.progress = 0;
-
-      const order = this.getOrder(job.orderId);
-
-      if (order) {
-        order.status = ORDER_STATE.PRINTING;
-      }
-
-      EventBus.emit(EVENTS.TYPOGRAPHY.PRINT_STARTED, {
-        jobId: job.id,
-        orderId: job.orderId,
-        word: job.word,
-        isWordOfDay: job.isWordOfDay
-      });
+    if (!allArrived) {
+      return;
     }
+
+    // Все буквы на местах — слово начинает печататься.
+    const moods = [];
+
+    for (const assignment of job.assignments) {
+      const letter = EntityManager.getEntity(assignment.letterId);
+
+      moods.push(letter && typeof letter.getMood === "function" ? letter.getMood() : 5);
+    }
+
+    const averageMood = moods.length
+      ? moods.reduce((sum, value) => sum + value, 0) / moods.length
+      : 5;
+
+    job.averageMood = averageMood;
+    job.duration = getPrintDuration(averageMood, job.level);
+    job.progress = 0;
+    job.status = PRINT_JOB_STATE.PRINTING;
+
+    const order = this.getOrder(job.orderId);
+
+    if (order) {
+      order.status = ORDER_STATE.PRINTING;
+    }
+
+    EventBus.emit(EVENTS.TYPOGRAPHY.PRINT_STARTED, {
+      jobId: job.id,
+      orderId: job.orderId,
+      word: job.word,
+      isWordOfDay: job.isWordOfDay,
+      averageMood,
+      level: job.level,
+      duration: job.duration
+    });
   }
 
   _processPrintingJob(job, simDelta) {
     for (const assignment of job.assignments) {
       const letter = EntityManager.getEntity(assignment.letterId);
+      const station = this._getStation(assignment.stationId);
 
       if (!letter || letter.isStar || letter.state === LETTER_STATE.PATIENT) {
-        this._failJob(job, "letterUnavailableDuringPrint");
+        this._failJob(job, "letterLeftStation");
+        return;
+      }
+
+      if (!station || !this._isLetterOnStation(letter, station)) {
+        this._failJob(job, "letterLeftStation");
         return;
       }
     }
@@ -530,7 +604,9 @@ class PrintingSystemClass {
       jobId: job.id,
       orderId: job.orderId,
       word: job.word,
-      isWordOfDay: job.isWordOfDay
+      isWordOfDay: job.isWordOfDay,
+      averageMood: job.averageMood,
+      duration: job.duration
     });
   }
 
@@ -540,7 +616,7 @@ class PrintingSystemClass {
     const order = this.getOrder(job.orderId);
 
     if (order) {
-      order.status = ORDER_STATE.FAILED;
+      order.status = ORDER_STATE.AVAILABLE;
     }
 
     for (const assignment of job.assignments) {
@@ -562,8 +638,42 @@ class PrintingSystemClass {
     });
   }
 
-  _findAssignmentsForWord(word) {
-    const stations = this._getFreeStations(word.length);
+  // ==========================================================
+  // Площадь и станки
+  // ==========================================================
+
+  _findTypographyForWord(word) {
+    const typographies = BuildingRegistry.getBuildingsByType("typography");
+
+    let best = null;
+
+    for (const typography of typographies) {
+      if (typography.state && typography.state !== "normal") {
+        continue;
+      }
+
+      const size = getTypographySize(typography.level || 1);
+
+      if (word.length > size.stationCount) {
+        continue;
+      }
+
+      const free = this._getFreeStations(typography.id).length;
+
+      if (free < word.length) {
+        continue;
+      }
+
+      if (!best || (typography.level || 1) < (best.level || 1)) {
+        best = typography;
+      }
+    }
+
+    return best;
+  }
+
+  _findAssignmentsForWord(word, typography) {
+    const stations = this._getFreeStations(typography.id).slice(0, word.length);
 
     if (stations.length < word.length) {
       return null;
@@ -614,17 +724,21 @@ class PrintingSystemClass {
     return assignments;
   }
 
-  _createJob(order, assignments) {
+  _createJob(order, assignments, typography) {
+    const level = typography.level || 1;
+
     const job = {
       id: this._createId("job"),
       orderId: order.id,
       word: order.word,
       isWordOfDay: Boolean(order.isWordOfDay),
-      typographyId: this.typographyId,
+      typographyId: typography.id,
+      level,
       status: PRINT_JOB_STATE.ASSIGNING,
       assignments,
       progress: 0,
-      duration: order.word.length * PRINT_SECONDS_PER_LETTER
+      averageMood: 5,
+      duration: getPrintDuration(5, level)
     };
 
     this.jobs.push(job);
@@ -638,22 +752,24 @@ class PrintingSystemClass {
       }
 
       letter.printJobId = job.id;
-      letter.workId = this.typographyId;
+      letter.workId = typography.id;
       letter.workSlotId = station.id;
       letter.workTarget = { x: station.x, z: station.z };
 
-      if (this._isLetterAtStation(letter, station)) {
+      if (this._isLetterOnStation(letter, station)) {
         assignment.arrived = true;
 
         station.state = "occupied";
         station.jobId = job.id;
+        station.letterId = letter.id;
 
         letter.setState(LETTER_STATE.WORKING);
 
         EventBus.emit(EVENTS.TYPOGRAPHY.STATION_OCCUPIED, {
           stationId: station.id,
           letterId: letter.id,
-          jobId: job.id
+          jobId: job.id,
+          slotIndex: station.slotIndex
         });
       } else {
         const allowJaywalk =
@@ -682,15 +798,86 @@ class PrintingSystemClass {
     return job;
   }
 
+  /**
+   * После печати буква освобождает станок и уходит с него.
+   */
   _releaseLetter(letter) {
     if (!letter) {
       return;
     }
 
+    const station = letter.workSlotId ? this._getStation(letter.workSlotId) : null;
+
     letter.printJobId = null;
+
+    // Снимаем назначение на станок, иначе буква вернётся на него снова.
+    letter.workId = null;
+    letter.workSlotId = null;
+    letter.workTarget = null;
+
+    letter.brainThinkCooldown = 0;
 
     if (letter.state === LETTER_STATE.WORKING) {
       letter.setState(LETTER_STATE.IDLE);
+    }
+
+    this._sendLetterAway(letter, station);
+  }
+  
+  /**
+   * Отправляем букву на соседнюю свободную клетку тротуара,
+   * чтобы она физически сошла с печатного станка.
+   */
+  _sendLetterAway(letter, station) {
+    if (!letter || typeof letter.setPath !== "function") {
+      return;
+    }
+
+    const candidates = [];
+
+    for (let dz = -3; dz <= 3; dz += 1) {
+      for (let dx = -3; dx <= 3; dx += 1) {
+        if (Math.abs(dx) + Math.abs(dz) < 2) {
+          continue;
+        }
+
+        const x = letter.tileX + dx;
+        const z = letter.tileZ + dz;
+
+        if (!MapGrid.isInBounds(x, z)) {
+          continue;
+        }
+
+        if (!MapGrid.isWalkable(x, z)) {
+          continue;
+        }
+
+        if (MapGrid.isPrintStation(x, z)) {
+          continue;
+        }
+
+        if (station && x === station.x && z === station.z) {
+          continue;
+        }
+
+        candidates.push({ x, z });
+      }
+    }
+
+    if (!candidates.length) {
+      return;
+    }
+
+    const target = candidates[Math.floor(Math.random() * candidates.length)];
+
+    const path = Pathfinding.findPedestrianPath(
+      { x: letter.tileX, z: letter.tileZ },
+      target,
+      { allowJaywalk: false, allowSwim: false, goalSearchRadius: 2 }
+    );
+
+    if (path && path.length > 0) {
+      letter.setPath(path);
     }
   }
 
@@ -707,6 +894,7 @@ class PrintingSystemClass {
 
     station.state = "free";
     station.jobId = null;
+    station.letterId = null;
 
     EventBus.emit(EVENTS.TYPOGRAPHY.STATION_FREED, { stationId });
   }
@@ -719,40 +907,44 @@ class PrintingSystemClass {
     );
   }
 
-  _getFreeStations(count) {
+  _getFreeStations(typographyId) {
     return this.stations
       .filter(
         (station) =>
+          station.typographyId === typographyId &&
           station.state === "free" &&
-          !station.jobId &&
-          (!this.typographyId || station.typographyId === this.typographyId)
+          !station.jobId
       )
-      .slice(0, count);
+      .sort((a, b) => a.slotIndex - b.slotIndex);
   }
 
   _getStation(stationId) {
     return this.stations.find((station) => station.id === stationId) || null;
   }
 
-  _isLetterAtStation(letter, station) {
+  /**
+   * Буква должна стоять точно на клетке своей отметки.
+   */
+  _isLetterOnStation(letter, station) {
     if (!letter || !station) {
       return false;
     }
 
-    return (
-      Math.abs(letter.tileX - station.x) <= 1 &&
-      Math.abs(letter.tileZ - station.z) <= 1
-    );
+    return letter.tileX === station.x && letter.tileZ === station.z;
   }
 
   getTypographyLevel() {
     const typographies = BuildingRegistry.getBuildingsByType("typography");
 
-    if (typographies.length > 0 && Number.isFinite(typographies[0].level)) {
-      return typographies[0].level;
+    let best = CONFIG.START.typographyLevel;
+
+    for (const typography of typographies) {
+      if (Number.isFinite(typography.level) && typography.level > best) {
+        best = typography.level;
+      }
     }
 
-    return CONFIG.START.typographyLevel;
+    return best;
   }
 
   _getAvailableLetterChars() {
@@ -799,10 +991,6 @@ class PrintingSystemClass {
     return true;
   }
 
-  /**
-   * Состояние панели печати.
-   * Используется интерфейсом и визуализацией мира.
-   */
   getPanelState() {
     const jobs = Array.isArray(this.jobs) ? this.jobs : [];
     const stations = Array.isArray(this.stations) ? this.stations : [];
@@ -822,7 +1010,6 @@ class PrintingSystemClass {
       autoMode: Boolean(this.autoMode),
 
       orders: orders.map((order) => ({ ...order })),
-
       stations: stations.map((station) => ({ ...station })),
 
       activeJob: activeJob
@@ -833,7 +1020,9 @@ class PrintingSystemClass {
             isWordOfDay: Boolean(activeJob.isWordOfDay),
             status: activeJob.status,
             progress: Number(activeJob.progress) || 0,
-            duration: Number(activeJob.duration) || 1
+            duration: Number(activeJob.duration) || 1,
+            averageMood: Number(activeJob.averageMood) || 5,
+            level: activeJob.level || 1
           }
         : null
     };
@@ -855,18 +1044,20 @@ class PrintingSystemClass {
 
     this.autoMode = Boolean(data.autoMode);
     this.typographyId = data.typographyId || null;
-
     this.orders = Array.isArray(data.orders) ? data.orders : [];
 
     this.stations = Array.isArray(data.stations)
       ? data.stations.map((station) => ({
           ...station,
-          state: station.state || "free",
-          jobId: null
+          state: "free",
+          jobId: null,
+          letterId: null
         }))
       : [];
 
     this.jobs = [];
+
+    this._refreshStations();
   }
 
   _createId(prefix = "id") {

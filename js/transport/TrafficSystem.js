@@ -1,6 +1,6 @@
 // ============================================================
 // БУКВОГРАД
-// Модуль 25: дорожное движение
+// Дорожное движение: светофоры, перекрёстки, переходы, проезды
 // Файл: js/transport/TrafficSystem.js
 // ============================================================
 
@@ -19,107 +19,84 @@ import MapGrid, { TILE_BASE, TILE_OVERLAY } from "../world/MapGrid.js";
 /**
  * Виртуальные блокировщики клеток.
  *
- * Они не являются транспортом,
- * но запрещают транспорту занимать клетку.
+ * Это не транспорт, но транспорту запрещено занимать клетку,
+ * пока действует правило.
  */
 const VIRTUAL_BLOCKER = Object.freeze({
   TRAFFIC_LIGHT: "traffic:light",
   CROSSWALK: "traffic:crosswalk",
+  DRIVEWAY: "traffic:driveway",
   INTERSECTION: "traffic:intersection"
 });
 
 /**
  * Длительность фазы светофора в секундах симуляции.
- *
- * @type {number}
  */
 const TRAFFIC_LIGHT_PHASE_SECONDS = 6;
 
 /**
- * Радиус ускорения от уличного фонаря.
- * По дизайн-документу: 3 клетки.
- *
- * @type {number}
+ * Радиус действия уличного фонаря.
  */
 const STREET_LAMP_RADIUS = 3;
 
 /**
- * Коэффициент ускорения от фонаря.
- * По дизайн-документу: 1.2.
- *
- * @type {number}
+ * Ускорение движения под фонарём.
  */
 const STREET_LAMP_SPEED_MULTIPLIER = 1.2;
 
 /**
- * TrafficSystem управляет дорожными правилами.
+ * Сколько секунд транспорт может стоять, прежде чем
+ * сторож разрешит ему проехать следующую клетку.
+ */
+const STUCK_LIMIT_SECONDS = 4;
+
+/**
+ * На сколько секунд выдаётся разрешение на проезд.
+ */
+const FORCE_PASS_SECONDS = 2.5;
+
+/**
+ * Пауза транспорта после ДТП.
+ */
+const ACCIDENT_HOLD_SECONDS = 2;
+
+/**
+ * Публикация события с защитой от отсутствующих имён.
+ */
+function emitSafe(name, payload) {
+  if (typeof name !== "string" || name.length === 0) {
+    return false;
+  }
+
+  EventBus.emit(name, payload);
+
+  return true;
+}
+
+/**
+ * TrafficSystem управляет дорожными правилами города.
  *
- * Основные задачи:
- * - светофоры;
- * - перекрёстки без светофоров;
- * - пешеходные переходы;
- * - ДТП;
- * - эффекты фонарей.
+ * Проезд 1×1 — клетка гаражного выезда:
+ * по нему автомобили и автобусы выезжают из гаражей и заезжают обратно,
+ * но обязаны пропускать пешеходов. Буквы ходят по проезду как по тротуару.
  */
 class TrafficSystemClass {
   constructor() {
-    /**
-     * Ключи дорожных клеток.
-     *
-     * @type {Set<number>}
-     */
     this.roadTiles = new Set();
-
-    /**
-     * Ключи клеток с пешеходным переходом.
-     *
-     * @type {Set<number>}
-     */
     this.crosswalkTiles = new Set();
-
-    /**
-     * Ключи клеток со светофором.
-     *
-     * @type {Set<number>}
-     */
+    this.drivewayTiles = new Set();
     this.trafficLightTiles = new Set();
-
-    /**
-     * Ключи клеток с уличным фонарём.
-     *
-     * @type {Set<number>}
-     */
     this.streetLampTiles = new Set();
 
-    /**
-     * Контроллеры светофоров.
-     * Ключ - индекс клетки.
-     *
-     * @type {Map<number, object>}
-     */
     this.lightControllers = new Map();
-
-    /**
-     * Группы перекрёстков.
-     *
-     * @type {Array<object>}
-     */
     this.intersectionGroups = [];
 
-    /**
-     * Активные виртуальные блокировщики.
-     *
-     * @private
-     * @type {Set<number>}
-     */
     this._activeBlockers = new Set();
+    this._yieldingVehicles = new Set();
+    this._forcedTiles = new Set();
+    this._stuckState = new Map();
+    this._occupancy = new Map();
 
-    /**
-     * Флаг необходимости пересобрать перекрёстки.
-     *
-     * @private
-     * @type {boolean}
-     */
     this._rebuildScheduled = false;
 
     this._bindEvents();
@@ -127,14 +104,9 @@ class TrafficSystemClass {
   }
 
   // ==========================================================
-  // События
+  // События карты
   // ==========================================================
 
-  /**
-   * Подписка на события.
-   *
-   * @private
-   */
   _bindEvents() {
     EventBus.on(EVENTS.WORLD.GENERATED, () => {
       this._scanMap();
@@ -142,6 +114,10 @@ class TrafficSystemClass {
 
     EventBus.on(EVENTS.MAP.TILE_CHANGED, (payload) => {
       this._onTileChanged(payload);
+    });
+
+    EventBus.on(EVENTS.MAP.TERRAIN_CHANGED, () => {
+      this._scheduleRebuild();
     });
 
     EventBus.on(EVENTS.MAP.ROAD_NETWORK_CHANGED, () => {
@@ -155,36 +131,29 @@ class TrafficSystemClass {
     EventBus.on(EVENTS.BUILD.OBJECT_DEMOLISHED, () => {
       this._scheduleRebuild();
     });
+
+    if (EVENTS.SAVE && EVENTS.SAVE.LOAD_COMPLETED) {
+      EventBus.on(EVENTS.SAVE.LOAD_COMPLETED, () => {
+        this._scanMap();
+      });
+    }
   }
 
-  /**
-   * Обработчик изменения клетки.
-   *
-   * @private
-   * @param {object} payload
-   */
   _onTileChanged(payload) {
     if (!payload) {
       return;
     }
 
-    const x = payload.x;
-    const z = payload.z;
-    const tile = payload.tile || MapGrid.getTile(x, z);
+    const tile = payload.tile || MapGrid.getTile(payload.x, payload.z);
 
     if (!tile) {
       return;
     }
 
-    this._updateTileInSets(x, z, tile);
+    this._updateTileInSets(tile.x, tile.z, tile);
     this._scheduleRebuild();
   }
 
-  /**
-   * Отложить пересборку перекрёстков.
-   *
-   * @private
-   */
   _scheduleRebuild() {
     this._rebuildScheduled = true;
   }
@@ -193,14 +162,10 @@ class TrafficSystemClass {
   // Сканирование карты
   // ==========================================================
 
-  /**
-   * Полностью пересканировать карту.
-   *
-   * @private
-   */
   _scanMap() {
     this.roadTiles.clear();
     this.crosswalkTiles.clear();
+    this.drivewayTiles.clear();
     this.trafficLightTiles.clear();
     this.streetLampTiles.clear();
     this.lightControllers.clear();
@@ -209,37 +174,25 @@ class TrafficSystemClass {
       for (let x = 0; x < MapGrid.width; x += 1) {
         const tile = MapGrid.getTile(x, z);
 
-        if (!tile) {
-          continue;
+        if (tile) {
+          this._updateTileInSets(x, z, tile);
         }
-
-        this._updateTileInSets(x, z, tile);
       }
     }
 
     this._rebuildIntersections();
   }
 
-  /**
-   * Обновить наборы клеток для одной клетки.
-   *
-   * @private
-   * @param {number} x
-   * @param {number} z
-   * @param {object} tile
-   */
   _updateTileInSets(x, z, tile) {
     const key = this._key(x, z);
 
     this.roadTiles.delete(key);
     this.crosswalkTiles.delete(key);
+    this.drivewayTiles.delete(key);
     this.trafficLightTiles.delete(key);
     this.streetLampTiles.delete(key);
 
-    if (
-      tile.base === TILE_BASE.ROAD ||
-      tile.base === TILE_BASE.ROAD_BRIDGE
-    ) {
+    if (tile.base === TILE_BASE.ROAD || tile.base === TILE_BASE.ROAD_BRIDGE) {
       this.roadTiles.add(key);
     }
 
@@ -247,16 +200,15 @@ class TrafficSystemClass {
       this.crosswalkTiles.add(key);
     }
 
+    if (tile.overlay === TILE_OVERLAY.DRIVEWAY) {
+      this.drivewayTiles.add(key);
+    }
+
     if (tile.overlay === TILE_OVERLAY.TRAFFIC_LIGHT) {
       this.trafficLightTiles.add(key);
 
       if (!this.lightControllers.has(key)) {
-        this.lightControllers.set(key, {
-          x,
-          z,
-          phase: 0,
-          timer: 0
-        });
+        this.lightControllers.set(key, { x, z, phase: 0, timer: 0 });
       }
     } else {
       this.lightControllers.delete(key);
@@ -268,27 +220,21 @@ class TrafficSystemClass {
   }
 
   /**
-   * Пересобрать группы перекрёстков.
-   *
-   * @private
+   * Перекрёсток — связная группа клеток дороги,
+   * у каждой из которых не меньше трёх дорожных соседей.
    */
   _rebuildIntersections() {
     this.intersectionGroups = [];
 
     const intersectionKeys = new Set();
 
-    // Перекрёстком считаем дорожную клетку,
-    // у которой есть минимум 3 соседние дорожные клетки.
     for (const key of this.roadTiles) {
       const { x, z } = this._fromKey(key);
 
-      const neighbors = MapGrid.getNeighbors4(x, z);
       let roadNeighbors = 0;
 
-      for (const neighbor of neighbors) {
-        const neighborKey = this._key(neighbor.x, neighbor.z);
-
-        if (this.roadTiles.has(neighborKey)) {
+      for (const neighbor of MapGrid.getNeighbors4(x, z)) {
+        if (this.roadTiles.has(this._key(neighbor.x, neighbor.z))) {
           roadNeighbors += 1;
         }
       }
@@ -298,7 +244,6 @@ class TrafficSystemClass {
       }
     }
 
-    // Flood-fill групп перекрёстков.
     const visited = new Set();
 
     for (const key of intersectionKeys) {
@@ -313,61 +258,41 @@ class TrafficSystemClass {
 
       while (queue.length > 0) {
         const currentKey = queue.shift();
+
         groupKeys.add(currentKey);
 
         const { x, z } = this._fromKey(currentKey);
-        const neighbors = MapGrid.getNeighbors4(x, z);
 
-        for (const neighbor of neighbors) {
+        for (const neighbor of MapGrid.getNeighbors4(x, z)) {
           const neighborKey = this._key(neighbor.x, neighbor.z);
 
-          if (
-            intersectionKeys.has(neighborKey) &&
-            !visited.has(neighborKey)
-          ) {
+          if (intersectionKeys.has(neighborKey) && !visited.has(neighborKey)) {
             visited.add(neighborKey);
             queue.push(neighborKey);
           }
         }
       }
 
-      const tiles = [...groupKeys].map((groupKey) => {
-        return this._fromKey(groupKey);
-      });
-
-      const hasTrafficLight = this._groupHasTrafficLight(tiles);
+      const tiles = [...groupKeys].map((groupKey) => this._fromKey(groupKey));
 
       this.intersectionGroups.push({
         keys: groupKeys,
         tiles,
-        hasTrafficLight
+        hasTrafficLight: this._groupHasTrafficLight(tiles)
       });
     }
 
     this._rebuildScheduled = false;
   }
 
-  /**
-   * Есть ли светофор рядом с группой перекрёстка.
-   *
-   * @private
-   * @param {Array<{x:number, z:number}>} tiles
-   * @returns {boolean}
-   */
   _groupHasTrafficLight(tiles) {
     for (const tile of tiles) {
-      const key = this._key(tile.x, tile.z);
-
-      if (this.trafficLightTiles.has(key)) {
+      if (this.trafficLightTiles.has(this._key(tile.x, tile.z))) {
         return true;
       }
 
-      const neighbors = MapGrid.getNeighbors8(tile.x, tile.z);
-
-      for (const neighbor of neighbors) {
-        const neighborKey = this._key(neighbor.x, neighbor.z);
-
-        if (this.trafficLightTiles.has(neighborKey)) {
+      for (const neighbor of MapGrid.getNeighbors8(tile.x, tile.z)) {
+        if (this.trafficLightTiles.has(this._key(neighbor.x, neighbor.z))) {
           return true;
         }
       }
@@ -380,12 +305,6 @@ class TrafficSystemClass {
   // Обновление
   // ==========================================================
 
-  /**
-   * Обновление дорожной системы.
-   *
-   * @param {number} deltaSeconds
-   * @param {object} context
-   */
   update(deltaSeconds, context) {
     const speed = TimeManager.getEffectiveSpeed();
 
@@ -396,33 +315,181 @@ class TrafficSystemClass {
     const simDelta = Math.max(0, deltaSeconds || 0) * speed;
 
     if (this._rebuildScheduled) {
-      this._rebuildIntersections();
+      this._scanMap();
     }
 
-    // Сначала снимаем старые виртуальные блокировки.
+    this._buildOccupancy();
+
     this._clearVirtualBlockers();
 
-    // Затем обновляем дорожные правила.
+    // Сторож идёт первым: он выдаёт разрешения на проезд,
+    // которые последующие правила обязаны уважать.
+    this._updateStuckWatchdog(simDelta);
+
     this._updateTrafficLights(simDelta);
     this._protectCrosswalks();
+    this._protectDriveways();
     this._controlIntersections();
     this._updateVehiclesAfterAccidents(simDelta);
     this._detectAccidents();
+  }
+
+  /**
+   *_own индекс занятости клеток: транспорт, буквы, кролики.
+   */
+  _buildOccupancy() {
+    this._occupancy = new Map();
+
+    const put = (x, z, kind, entity) => {
+      if (!Number.isFinite(x) || !Number.isFinite(z)) {
+        return;
+      }
+
+      const key = this._key(x, z);
+
+      let bucket = this._occupancy.get(key);
+
+      if (!bucket) {
+        bucket = { vehicles: [], pedestrians: [] };
+        this._occupancy.set(key, bucket);
+      }
+
+      if (kind === "vehicle") {
+        bucket.vehicles.push(entity);
+      } else {
+        bucket.pedestrians.push(entity);
+      }
+    };
+
+    for (const vehicle of EntityManager.getEntitiesByCategory(ENTITY_CATEGORY.VEHICLE)) {
+      if (!vehicle || vehicle.active === false) {
+        continue;
+      }
+
+      put(vehicle.tileX, vehicle.tileZ, "vehicle", vehicle);
+    }
+
+    for (const letter of EntityManager.getEntitiesByCategory(ENTITY_CATEGORY.LETTER)) {
+      if (!letter || letter.active === false || letter.isStar) {
+        continue;
+      }
+
+      put(letter.tileX, letter.tileZ, "pedestrian", letter);
+    }
+
+    for (const rabbit of EntityManager.getEntitiesByCategory(ENTITY_CATEGORY.RABBIT)) {
+      if (!rabbit || rabbit.active === false) {
+        continue;
+      }
+
+      put(rabbit.tileX, rabbit.tileZ, "pedestrian", rabbit);
+    }
+  }
+
+  _bucketAt(x, z) {
+    return this._occupancy.get(this._key(x, z)) || null;
+  }
+
+  _vehiclesAt(x, z) {
+    const bucket = this._bucketAt(x, z);
+    return bucket ? bucket.vehicles : [];
+  }
+
+  _hasPedestrian(x, z) {
+    const bucket = this._bucketAt(x, z);
+    return Boolean(bucket && bucket.pedestrians.length > 0);
+  }
+
+  _getVehicleNextTile(vehicle) {
+    if (
+      !vehicle ||
+      !Array.isArray(vehicle.path) ||
+      !Number.isInteger(vehicle.pathIndex) ||
+      vehicle.pathIndex >= vehicle.path.length
+    ) {
+      return null;
+    }
+
+    const next = vehicle.path[vehicle.pathIndex];
+
+    if (!next || !MapGrid.isInBounds(next.x, next.z)) {
+      return null;
+    }
+
+    return next;
+  }
+
+  // ==========================================================
+  // Сторож застрявшего транспорта
+  // ==========================================================
+
+  /**
+   * Если транспорт стоит на одной клетке слишком долго,
+   * он получает право проехать следующую клетку маршрута.
+   * Это исключает вечные заторы на перекрёстках и проездах.
+   */
+  _updateStuckWatchdog(simDelta) {
+    this._forcedTiles = new Set();
+
+    const alive = new Set();
+
+    for (const bucket of this._occupancy.values()) {
+      for (const vehicle of bucket.vehicles) {
+        alive.add(vehicle.id);
+
+        let state = this._stuckState.get(vehicle.id);
+
+        if (!state) {
+          state = { key: null, timer: 0, force: 0 };
+          this._stuckState.set(vehicle.id, state);
+        }
+
+        const key = `${vehicle.tileX},${vehicle.tileZ}`;
+
+        if (state.key !== key) {
+          state.key = key;
+          state.timer = 0;
+        }
+
+        const next = this._getVehicleNextTile(vehicle);
+
+        if (next) {
+          state.timer += simDelta;
+        } else {
+          state.timer = 0;
+        }
+
+        if (state.force > 0) {
+          state.force = Math.max(0, state.force - simDelta);
+        }
+
+        if (state.timer > STUCK_LIMIT_SECONDS) {
+          state.force = FORCE_PASS_SECONDS;
+          state.timer = 0;
+
+          emitSafe(EVENTS.TRANSPORT.VEHICLE_UNBLOCKED, {
+            vehicleId: vehicle.id,
+            reason: "stuckWatchdog"
+          });
+        }
+
+        if (state.force > 0 && next) {
+          this._forcedTiles.add(this._key(next.x, next.z));
+        }
+      }
+    }
+
+    for (const id of [...this._stuckState.keys()]) {
+      if (!alive.has(id)) {
+        this._stuckState.delete(id);
+      }
+    }
   }
 
   // ==========================================================
   // Светофоры
   // ==========================================================
 
-  /**
-   * Обновить светофоры.
-   *
-   * Фаза 0: горизонтальное направление зелёное.
-   * Фаза 1: вертикальное направление зелёное.
-   *
-   * @private
-   * @param {number} simDelta
-   */
   _updateTrafficLights(simDelta) {
     for (const controller of this.lightControllers.values()) {
       controller.timer += simDelta;
@@ -431,7 +498,7 @@ class TrafficSystemClass {
         controller.timer = 0;
         controller.phase = controller.phase === 0 ? 1 : 0;
 
-        EventBus.emit(EVENTS.TRANSPORT.TRAFFIC_LIGHT_CHANGED, {
+        emitSafe(EVENTS.TRANSPORT.TRAFFIC_LIGHT_CHANGED, {
           x: controller.x,
           z: controller.z,
           phase: controller.phase
@@ -442,80 +509,33 @@ class TrafficSystemClass {
     }
   }
 
-  /**
-   * Применить блокировки светофора.
-   *
-   * Если направление красное, блокируем подъездные клетки
-   * этого направления рядом со светофором.
-   *
-   * @private
-   * @param {object} controller
-   */
   _applyTrafficLightBlockers(controller) {
     const horizontal = this._getRoadTilesAround(controller.x, controller.z, "horizontal");
     const vertical = this._getRoadTilesAround(controller.x, controller.z, "vertical");
 
-    // Фаза 0: горизонталь зелёная, вертикаль красная.
     if (controller.phase === 0) {
       for (const cell of vertical) {
-        this._setVirtualBlocker(
-          cell.x,
-          cell.z,
-          VIRTUAL_BLOCKER.TRAFFIC_LIGHT
-        );
+        this._setVirtualBlocker(cell.x, cell.z, VIRTUAL_BLOCKER.TRAFFIC_LIGHT);
       }
 
       return;
     }
 
-    // Фаза 1: вертикаль зелёная, горизонталь красная.
     for (const cell of horizontal) {
-      this._setVirtualBlocker(
-        cell.x,
-        cell.z,
-        VIRTUAL_BLOCKER.TRAFFIC_LIGHT
-      );
+      this._setVirtualBlocker(cell.x, cell.z, VIRTUAL_BLOCKER.TRAFFIC_LIGHT);
     }
   }
 
-  /**
-   * Получить дорожные клетки рядом со светофором по направлению.
-   *
-   * @private
-   * @param {number} x
-   * @param {number} z
-   * @param {"horizontal"|"vertical"} direction
-   * @returns {Array<{x:number, z:number}>}
-   */
   _getRoadTilesAround(x, z, direction) {
+    const candidates =
+      direction === "horizontal"
+        ? [{ x: x - 1, z }, { x: x + 1, z }]
+        : [{ x, z: z - 1 }, { x, z: z + 1 }];
+
     const result = [];
 
-    if (direction === "horizontal") {
-      const candidates = [
-        { x: x - 1, z },
-        { x: x + 1, z }
-      ];
-
-      for (const candidate of candidates) {
-        const key = this._key(candidate.x, candidate.z);
-
-        if (this.roadTiles.has(key)) {
-          result.push(candidate);
-        }
-      }
-
-      return result;
-    }
-
-    const candidates = [
-      { x, z: z - 1 },
-      { x, z: z + 1 }
-    ];
-
     for (const candidate of candidates) {
-      const key = this._key(candidate.x, candidate.z);
-
-      if (this.roadTiles.has(key)) {
+      if (this.roadTiles.has(this._key(candidate.x, candidate.z))) {
         result.push(candidate);
       }
     }
@@ -523,11 +543,6 @@ class TrafficSystemClass {
     return result;
   }
 
-  /**
-   * Получить состояние всех светофоров для рендера.
-   *
-   * @returns {Array<object>}
-   */
   getTrafficLightStates() {
     const states = [];
 
@@ -548,98 +563,37 @@ class TrafficSystemClass {
   // Пешеходные переходы
   // ==========================================================
 
-  /**
-   * Защитить пешеходные переходы.
-   *
-   * Если на переходе есть пешеход или кролик,
-   * транспорт не должен заходить на эту клетку.
-   *
-   * @private
-   */
   _protectCrosswalks() {
     for (const key of this.crosswalkTiles) {
       const { x, z } = this._fromKey(key);
 
-      const pedestrians = EntityManager.getEntitiesAt(x, z, {
-        category: ENTITY_CATEGORY.LETTER
-      });
-
-      const rabbits = EntityManager.getEntitiesAt(x, z, {
-        category: ENTITY_CATEGORY.RABBIT
-      });
-
-      const hasPedestrian = pedestrians.length > 0 || rabbits.length > 0;
-
-      if (hasPedestrian) {
+      if (this._hasPedestrian(x, z) || this._pedestrianApproaching(x, z)) {
         this._setVirtualBlocker(x, z, VIRTUAL_BLOCKER.CROSSWALK);
       }
     }
   }
 
-  // ==========================================================
-  // Перекрёстки без светофоров
-  // ==========================================================
-
   /**
-   * Регулирование перекрёстков без светофоров.
-   *
-   * По дизайн-документу:
-   * при отсутствии светофора машины проезжают перекрёсток
-   * по одной в случайном порядке.
-   * Пока машина не проехала перекрёсток - остальные машины стоят.
-   *
-   * @private
+   * Пешеход на соседней клетке, чей путь ведёт на эту клетку.
    */
-  _controlIntersections() {
-    for (const group of this.intersectionGroups) {
-      if (group.hasTrafficLight) {
+  _pedestrianApproaching(x, z) {
+    for (const neighbor of MapGrid.getNeighbors4(x, z)) {
+      const bucket = this._bucketAt(neighbor.x, neighbor.z);
+
+      if (!bucket) {
         continue;
       }
 
-      const occupied = this._isIntersectionOccupied(group);
-
-      if (!occupied) {
-        continue;
-      }
-
-      // Блокируем свободные клетки перекрёстка,
-      // пока его не покинет текущий транспорт.
-      for (const tile of group.tiles) {
-        const mapTile = MapGrid.getTile(tile.x, tile.z);
-
-        if (!mapTile) {
+      for (const pedestrian of bucket.pedestrians) {
+        if (!Array.isArray(pedestrian.path)) {
           continue;
         }
 
-        // Не блокируем клетку, где уже стоит реальный транспорт.
-        if (mapTile.vehicleId && !this._isVirtualBlocker(mapTile.vehicleId)) {
-          continue;
+        const next = pedestrian.path[pedestrian.pathIndex];
+
+        if (next && next.x === x && next.z === z) {
+          return true;
         }
-
-        this._setVirtualBlocker(
-          tile.x,
-          tile.z,
-          VIRTUAL_BLOCKER.INTERSECTION
-        );
-      }
-    }
-  }
-
-  /**
-   * Проверить, занят ли перекрёсток транспортом.
-   *
-   * @private
-   * @param {object} group
-   * @returns {boolean}
-   */
-  _isIntersectionOccupied(group) {
-    for (const tile of group.tiles) {
-      const vehicles = EntityManager.getEntitiesAt(tile.x, tile.z, {
-        category: ENTITY_CATEGORY.VEHICLE
-      });
-
-      if (vehicles.length > 0) {
-        return true;
       }
     }
 
@@ -647,131 +601,211 @@ class TrafficSystemClass {
   }
 
   // ==========================================================
-  // ДТП
+  // Проезды: пешеход всегда главнее
   // ==========================================================
 
   /**
-   * Обнаружение ДТП.
+   * Проезд — клетка гаражного выезда 1×1.
    *
-   * Если транспорт оказывается на дорожной клетке
-   * вместе с пешеходом или кроликом вне безопасного перехода,
-   * происходит ДТП.
-   *
-   * @private
+   * Транспорт не заходит на занятую пешеходом клетку,
+   * а если уже стоит на проезде — не трогается,
+   * пока буква не сойдёт.
    */
-  _detectAccidents() {
-    const vehicles = EntityManager.getEntitiesByCategory(
-      ENTITY_CATEGORY.VEHICLE
-    );
+  _protectDriveways() {
+    const stillYielding = new Set();
 
-    for (const vehicle of vehicles) {
-      if (!vehicle || !vehicle.active) {
+    for (const key of this.drivewayTiles) {
+      const { x, z } = this._fromKey(key);
+
+      if (!this._hasPedestrian(x, z)) {
         continue;
       }
 
-      if (vehicle.type === VEHICLE_TYPE.AMBULANCE) {
-        continue;
-      }
+      this._setVirtualBlocker(x, z, VIRTUAL_BLOCKER.DRIVEWAY);
 
-      if ((vehicle._trafficAccidentCooldown || 0) > 0) {
-        continue;
-      }
+      for (const vehicle of this._vehiclesAt(x, z)) {
+        const next = this._getVehicleNextTile(vehicle);
 
-      const tile = MapGrid.getTile(vehicle.tileX, vehicle.tileZ);
-
-      if (!tile) {
-        continue;
-      }
-
-      // ДТП происходит на дороге, но не на безопасном переходе.
-      if (
-        tile.base !== TILE_BASE.ROAD &&
-        tile.base !== TILE_BASE.ROAD_BRIDGE
-      ) {
-        continue;
-      }
-
-      if (tile.overlay === TILE_OVERLAY.CROSSWALK) {
-        continue;
-      }
-
-      const letters = EntityManager.getEntitiesAt(
-        vehicle.tileX,
-        vehicle.tileZ,
-        {
-          category: ENTITY_CATEGORY.LETTER
+        if (next) {
+          this._setVirtualBlocker(next.x, next.z, VIRTUAL_BLOCKER.DRIVEWAY);
         }
-      );
 
-      const rabbits = EntityManager.getEntitiesAt(
-        vehicle.tileX,
-        vehicle.tileZ,
-        {
-          category: ENTITY_CATEGORY.RABBIT
+        stillYielding.add(vehicle.id);
+
+        if (!this._yieldingVehicles.has(vehicle.id)) {
+          emitSafe(EVENTS.TRANSPORT.VEHICLE_WAITING, {
+            vehicleId: vehicle.id,
+            tileX: vehicle.tileX,
+            tileZ: vehicle.tileZ,
+            reason: "pedestrianOnDriveway"
+          });
         }
-      );
+      }
+    }
 
-      const victims = [];
+    for (const vehicleId of this._yieldingVehicles) {
+      if (!stillYielding.has(vehicleId)) {
+        emitSafe(EVENTS.TRANSPORT.VEHICLE_UNBLOCKED, {
+          vehicleId,
+          reason: "drivewayClear"
+        });
+      }
+    }
 
-      for (const letter of letters) {
-        if (!letter || letter.isStar) {
+    this._yieldingVehicles = stillYielding;
+  }
+
+  // ==========================================================
+  // Перекрёстки без светофоров
+  // ==========================================================
+
+  /**
+   * Занятый перекрёсток закрывается для въезда,
+   * но выезд уже находящегося внутри транспорта не блокируется.
+   * Иначе двухполосный перекрёсток запирает сам себя.
+   */
+  _controlIntersections() {
+    for (const group of this.intersectionGroups) {
+      if (group.hasTrafficLight) {
+        continue;
+      }
+
+      const inside = [];
+      let anyMoving = false;
+
+      for (const tile of group.tiles) {
+        for (const vehicle of this._vehiclesAt(tile.x, tile.z)) {
+          inside.push(vehicle);
+
+          if (this._getVehicleNextTile(vehicle)) {
+            anyMoving = true;
+          }
+        }
+      }
+
+      if (inside.length === 0) {
+        continue;
+      }
+
+      // Припаркованный транспорт не запирает перекрёсток.
+      if (!anyMoving) {
+        continue;
+      }
+
+      const exitTiles = new Set();
+
+      for (const vehicle of inside) {
+        const next = this._getVehicleNextTile(vehicle);
+
+        if (!next) {
           continue;
         }
 
-        if (letter.state === "patient") {
+        const nextKey = this._key(next.x, next.z);
+
+        if (group.keys.has(nextKey)) {
+          exitTiles.add(nextKey);
+        }
+      }
+
+      for (const tile of group.tiles) {
+        const tileKey = this._key(tile.x, tile.z);
+
+        if (exitTiles.has(tileKey)) {
           continue;
         }
 
-        victims.push(letter);
-      }
+        const mapTile = MapGrid.getTile(tile.x, tile.z);
 
-      for (const rabbit of rabbits) {
-        if (!rabbit) {
+        if (!mapTile) {
           continue;
         }
 
-        if (rabbit.state === "patient") {
+        if (mapTile.vehicleId && !this._isVirtualBlocker(mapTile.vehicleId)) {
           continue;
         }
 
-        victims.push(rabbit);
+        this._setVirtualBlocker(tile.x, tile.z, VIRTUAL_BLOCKER.INTERSECTION);
       }
-
-      if (victims.length === 0) {
-        continue;
-      }
-
-      this._registerAccident(vehicle, victims);
     }
   }
 
-  /**
-   * Зарегистрировать ДТП.
-   *
-   * @private
-   * @param {object} vehicle
-   * @param {Array<object>} victims
-   */
+  // ==========================================================
+  // ДТП
+  // ==========================================================
+
+  _detectAccidents() {
+    for (const bucket of this._occupancy.values()) {
+      if (!bucket.vehicles.length || !bucket.pedestrians.length) {
+        continue;
+      }
+
+      for (const vehicle of bucket.vehicles) {
+        if (vehicle.type === VEHICLE_TYPE.AMBULANCE) {
+          continue;
+        }
+
+        if ((vehicle._trafficAccidentCooldown || 0) > 0) {
+          continue;
+        }
+
+        const tile = MapGrid.getTile(vehicle.tileX, vehicle.tileZ);
+
+        if (!tile) {
+          continue;
+        }
+
+        if (
+          tile.base !== TILE_BASE.ROAD &&
+          tile.base !== TILE_BASE.ROAD_BRIDGE
+        ) {
+          continue;
+        }
+
+        // На переходе и на проезде пешеход всегда прав.
+        if (
+          tile.overlay === TILE_OVERLAY.CROSSWALK ||
+          tile.overlay === TILE_OVERLAY.DRIVEWAY
+        ) {
+          continue;
+        }
+
+        const victims = [];
+
+        for (const pedestrian of bucket.pedestrians) {
+          if (pedestrian.isStar || pedestrian.state === "patient") {
+            continue;
+          }
+
+          victims.push(pedestrian);
+        }
+
+        if (victims.length === 0) {
+          continue;
+        }
+
+        this._registerAccident(vehicle, victims);
+      }
+    }
+  }
+
   _registerAccident(vehicle, victims) {
     vehicle._trafficAccidentCooldown = 10;
-    vehicle._trafficAccidentRecover = 2;
+    vehicle._trafficAccidentRecover = ACCIDENT_HOLD_SECONDS;
 
     if (typeof vehicle.setState === "function") {
       vehicle.setState(VEHICLE_STATE.ACCIDENT);
     }
 
     for (const victim of victims) {
-      // Пострадавший становится пациентом на 7 суток.
       if (typeof victim.hospitalize === "function") {
-        victim.hospitalize(7, {
-          reason: "accident"
-        });
+        victim.hospitalize(7, { reason: "accident" });
       } else {
         victim.state = "patient";
         victim.patientDaysLeft = 7;
       }
 
-      EventBus.emit(EVENTS.HEALTH.AMBULANCE_CALLED, {
+      emitSafe(EVENTS.HEALTH.AMBULANCE_CALLED, {
         victimId: victim.id,
         victimType: victim.type || "unknown",
         reason: "accident",
@@ -780,7 +814,7 @@ class TrafficSystemClass {
       });
     }
 
-    EventBus.emit(EVENTS.TRANSPORT.ACCIDENT_OCCURRED, {
+    emitSafe(EVENTS.TRANSPORT.ACCIDENT_OCCURRED, {
       vehicleId: vehicle.id,
       vehicleType: vehicle.type,
       tileX: vehicle.tileX,
@@ -789,46 +823,33 @@ class TrafficSystemClass {
     });
   }
 
-  /**
-   * Восстановление транспорта после ДТП.
-   *
-   * @private
-   * @param {number} simDelta
-   */
   _updateVehiclesAfterAccidents(simDelta) {
-    const vehicles = EntityManager.getEntitiesByCategory(
-      ENTITY_CATEGORY.VEHICLE
-    );
-
-    for (const vehicle of vehicles) {
-      if (!vehicle) {
-        continue;
-      }
-
-      if (Number.isFinite(vehicle._trafficAccidentCooldown)) {
-        vehicle._trafficAccidentCooldown -= simDelta;
-
-        if (vehicle._trafficAccidentCooldown < 0) {
-          vehicle._trafficAccidentCooldown = 0;
+    for (const bucket of this._occupancy.values()) {
+      for (const vehicle of bucket.vehicles) {
+        if (Number.isFinite(vehicle._trafficAccidentCooldown)) {
+          vehicle._trafficAccidentCooldown = Math.max(
+            0,
+            vehicle._trafficAccidentCooldown - simDelta
+          );
         }
-      }
 
-      if (Number.isFinite(vehicle._trafficAccidentRecover)) {
-        vehicle._trafficAccidentRecover -= simDelta;
+        if (Number.isFinite(vehicle._trafficAccidentRecover)) {
+          vehicle._trafficAccidentRecover -= simDelta;
 
-        if (
-          vehicle._trafficAccidentRecover <= 0 &&
-          vehicle.state === VEHICLE_STATE.ACCIDENT
-        ) {
-          vehicle._trafficAccidentRecover = 0;
+          if (
+            vehicle._trafficAccidentRecover <= 0 &&
+            vehicle.state === VEHICLE_STATE.ACCIDENT
+          ) {
+            vehicle._trafficAccidentRecover = 0;
 
-          if (typeof vehicle.setState === "function") {
-            vehicle.setState(VEHICLE_STATE.STOPPED);
+            if (typeof vehicle.setState === "function") {
+              vehicle.setState(VEHICLE_STATE.STOPPED);
+            }
+
+            emitSafe(EVENTS.TRANSPORT.ACCIDENT_RESOLVED, {
+              vehicleId: vehicle.id
+            });
           }
-
-          EventBus.emit(EVENTS.TRANSPORT.ACCIDENT_RESOLVED, {
-            vehicleId: vehicle.id
-          });
         }
       }
     }
@@ -838,16 +859,6 @@ class TrafficSystemClass {
   // Фонари
   // ==========================================================
 
-  /**
-   * Получить множитель скорости для клетки.
-   *
-   * Уличный фонарь ускоряет движение в 1.2 раза
-   * в радиусе 3 клеток.
-   *
-   * @param {number} x
-   * @param {number} z
-   * @returns {number}
-   */
   getSpeedModifierAt(x, z) {
     if (this.streetLampTiles.size === 0) {
       return 1;
@@ -856,10 +867,10 @@ class TrafficSystemClass {
     for (const lampKey of this.streetLampTiles) {
       const lamp = this._fromKey(lampKey);
 
-      const dx = Math.abs(lamp.x - x);
-      const dz = Math.abs(lamp.z - z);
-
-      if (dx <= STREET_LAMP_RADIUS && dz <= STREET_LAMP_RADIUS) {
+      if (
+        Math.abs(lamp.x - x) <= STREET_LAMP_RADIUS &&
+        Math.abs(lamp.z - z) <= STREET_LAMP_RADIUS
+      ) {
         return STREET_LAMP_SPEED_MULTIPLIER;
       }
     }
@@ -871,11 +882,6 @@ class TrafficSystemClass {
   // Виртуальные блокировщики
   // ==========================================================
 
-  /**
-   * Очистить все виртуальные блокировщики.
-   *
-   * @private
-   */
   _clearVirtualBlockers() {
     for (const key of this._activeBlockers) {
       const { x, z } = this._fromKey(key);
@@ -893,14 +899,6 @@ class TrafficSystemClass {
     this._activeBlockers.clear();
   }
 
-  /**
-   * Установить виртуальный блокировщик.
-   *
-   * @private
-   * @param {number} x
-   * @param {number} z
-   * @param {string} blockerId
-   */
   _setVirtualBlocker(x, z, blockerId) {
     const tile = MapGrid.getTile(x, z);
 
@@ -908,24 +906,21 @@ class TrafficSystemClass {
       return;
     }
 
-    // Не блокируем клетку, если там уже находится реальный транспорт.
+    const key = this._key(x, z);
+
+    // Сторож разрешил этой клетке проезд.
+    if (this._forcedTiles.has(key)) {
+      return;
+    }
+
     if (tile.vehicleId && !this._isVirtualBlocker(tile.vehicleId)) {
       return;
     }
 
     tile.vehicleId = blockerId;
-
-    const key = this._key(x, z);
     this._activeBlockers.add(key);
   }
 
-  /**
-   * Проверить, является ли объект виртуальным блокировщиком.
-   *
-   * @private
-   * @param {*} value
-   * @returns {boolean}
-   */
   _isVirtualBlocker(value) {
     if (!value) {
       return false;
@@ -935,28 +930,30 @@ class TrafficSystemClass {
   }
 
   // ==========================================================
+  // Сводка для интерфейса
+  // ==========================================================
+
+  getStats() {
+    return {
+      roadTiles: this.roadTiles.size,
+      crosswalks: this.crosswalkTiles.size,
+      driveways: this.drivewayTiles.size,
+      trafficLights: this.trafficLightTiles.size,
+      streetLamps: this.streetLampTiles.size,
+      intersections: this.intersectionGroups.length,
+      blockedTiles: this._activeBlockers.size,
+      yieldingVehicles: this._yieldingVehicles.size
+    };
+  }
+
+  // ==========================================================
   // Координаты
   // ==========================================================
 
-  /**
-   * Получить ключ клетки.
-   *
-   * @private
-   * @param {number} x
-   * @param {number} z
-   * @returns {number}
-   */
   _key(x, z) {
     return z * MapGrid.width + x;
   }
 
-  /**
-   * Получить координаты по ключу.
-   *
-   * @private
-   * @param {number} key
-   * @returns {{x:number, z:number}}
-   */
   _fromKey(key) {
     return {
       x: key % MapGrid.width,
@@ -965,9 +962,6 @@ class TrafficSystemClass {
   }
 }
 
-/**
- * Единый экземпляр дорожной системы.
- */
 export const TrafficSystem = new TrafficSystemClass();
 
 export default TrafficSystem;

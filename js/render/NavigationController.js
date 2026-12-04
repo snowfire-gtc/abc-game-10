@@ -26,6 +26,21 @@ const YAW_DAMP = 11;
 const ZOOM_DAMP = 12;
 const INERTIA_DECAY = 6.5;
 
+/**
+ * Безопасная публикация события.
+ * Если имя события не определено в словаре, вызов пропускается,
+ * а не роняет игровой цикл.
+ */
+function emitSafe(name, payload) {
+  if (typeof name !== "string" || name.length === 0) {
+    return false;
+  }
+
+  EventBus.emit(name, payload);
+
+  return true;
+}
+
 function injectStyle() {
   if (document.getElementById(STYLE_ID)) {
     return;
@@ -98,15 +113,12 @@ class NavigationControllerClass {
     this._pointers = new Map();
     this._mode = null;
     this._downAt = 0;
-    this._downX = 0;
-    this._downY = 0;
-    this._moved = 0;
     this._lastX = 0;
     this._lastY = 0;
+    this._moved = 0;
     this._pinchDistance = 0;
     this._pinchAngle = 0;
     this._keys = new Set();
-    this._delegating = false;
 
     this._bound = {};
     this._originals = {};
@@ -137,7 +149,6 @@ class NavigationControllerClass {
 
     injectStyle();
 
-    // Забираем ввод у InputManager, чтобы не было двойной обработки.
     if (typeof InputManager.detach === "function") {
       InputManager.detach();
     }
@@ -162,9 +173,7 @@ class NavigationControllerClass {
     this.frame(0);
 
     window.setTimeout(() => {
-      EventBus.emit(EVENTS.UI.NOTIFICATION_ADDED, {});
-
-      if (typeof window !== "undefined" && this.canvas) {
+      if (this.canvas) {
         this.canvas.focus({ preventScroll: true });
       }
     }, 300);
@@ -173,13 +182,13 @@ class NavigationControllerClass {
   }
 
   _adoptCameraState() {
-    const T = this.T;
+    const T3 = this.T;
     const cc = CameraController;
 
     if (cc && cc.targetGoal && typeof cc.targetGoal.set === "function") {
       this.goal = cc.targetGoal;
     } else {
-      this.goal = new T.Vector3(0, 0, 0);
+      this.goal = new T3.Vector3(0, 0, 0);
 
       if (cc) {
         cc.targetGoal = this.goal;
@@ -187,32 +196,29 @@ class NavigationControllerClass {
     }
 
     this.center = this.goal.clone();
-    this.velocity = new T.Vector3(0, 0, 0);
+    this.velocity = new T3.Vector3(0, 0, 0);
 
     if (cc) {
       if (Number.isFinite(cc.yaw)) this.yaw = cc.yaw;
-      if (Number.isFinite(cc.targetYaw)) this.targetYaw = cc.targetYaw;
-      else this.targetYaw = this.yaw;
+
+      this.targetYaw = Number.isFinite(cc.targetYaw) ? cc.targetYaw : this.yaw;
 
       if (Number.isFinite(cc.pitch)) {
         this.pitch = clamp(cc.pitch, 0.28, 1.42);
       }
 
-      if (Number.isFinite(cc.targetPitch)) {
-        this.targetPitch = clamp(cc.targetPitch, 0.28, 1.42);
-      } else {
-        this.targetPitch = this.pitch;
-      }
+      this.targetPitch = Number.isFinite(cc.targetPitch)
+        ? clamp(cc.targetPitch, 0.28, 1.42)
+        : this.pitch;
 
       if (Number.isFinite(cc.viewSize) && cc.viewSize > 0) {
         this.viewSize = clamp(cc.viewSize, MIN_VIEW, MAX_VIEW);
       }
 
-      if (Number.isFinite(cc.targetViewSize) && cc.targetViewSize > 0) {
-        this.targetViewSize = clamp(cc.targetViewSize, MIN_VIEW, MAX_VIEW);
-      } else {
-        this.targetViewSize = this.viewSize;
-      }
+      this.targetViewSize =
+        Number.isFinite(cc.targetViewSize) && cc.targetViewSize > 0
+          ? clamp(cc.targetViewSize, MIN_VIEW, MAX_VIEW)
+          : this.viewSize;
 
       cc.initialized = true;
     }
@@ -225,11 +231,6 @@ class NavigationControllerClass {
     this.camera.updateProjectionMatrix();
   }
 
-  /**
-   * Публичные методы CameraController остаются рабочими:
-   * компас, панель информации и остальные модули продолжают
-   * вызывать их, но управление приходит сюда.
-   */
   _patchCameraController() {
     const cc = CameraController;
 
@@ -252,6 +253,7 @@ class NavigationControllerClass {
     cc.zoom = (deltaY) => this.zoomWheel(deltaY);
     cc.orbit = (dx, dy) => this.orbitPixels(dx, dy);
     cc.rotateByDegrees = (degrees) => this.rotateDegrees(degrees);
+    cc.resetView = () => this.resetView();
 
     cc.follow = (object) => {
       if (this._originals.follow) {
@@ -296,8 +298,6 @@ class NavigationControllerClass {
 
       this._resyncFromCamera();
     };
-
-    cc.resetView = () => this.resetView();
   }
 
   _resyncFromCamera() {
@@ -324,7 +324,7 @@ class NavigationControllerClass {
   }
 
   // ==========================================================
-  // Ввод: указатель
+  // Указатель
   // ==========================================================
 
   _bindPointer() {
@@ -338,7 +338,7 @@ class NavigationControllerClass {
     this._bound.dblclick = (event) => this._onDoubleClick(event);
     this._bound.leave = () => {
       if (!this._mode) {
-        EventBus.emit(INPUT_EVENTS.POINTER_LEAVE, {});
+        emitSafe(INPUT_EVENTS.POINTER_LEAVE, {});
       }
     };
 
@@ -362,13 +362,10 @@ class NavigationControllerClass {
     try {
       this.canvas.setPointerCapture(event.pointerId);
     } catch (error) {
-      // Некоторые браузеры не поддерживают захват для отдельных указателей.
+      // Захват может быть недоступен для отдельных указателей.
     }
 
-    this._pointers.set(event.pointerId, {
-      x: event.clientX,
-      y: event.clientY
-    });
+    this._pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
 
     this.velocity.set(0, 0, 0);
 
@@ -392,8 +389,6 @@ class NavigationControllerClass {
     }
 
     this._downAt = performance.now();
-    this._downX = event.clientX;
-    this._downY = event.clientY;
     this._lastX = event.clientX;
     this._lastY = event.clientY;
     this._moved = 0;
@@ -411,7 +406,7 @@ class NavigationControllerClass {
   }
 
   _onPointerMove(event) {
-    EventBus.emit(INPUT_EVENTS.POINTER_MOVE, {
+    emitSafe(INPUT_EVENTS.POINTER_MOVE, {
       x: event.clientX,
       y: event.clientY,
       buttons: event.buttons
@@ -421,10 +416,7 @@ class NavigationControllerClass {
       return;
     }
 
-    this._pointers.set(event.pointerId, {
-      x: event.clientX,
-      y: event.clientY
-    });
+    this._pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
 
     if (this._mode === "pinch" && this._pointers.size >= 2) {
       event.preventDefault();
@@ -442,10 +434,8 @@ class NavigationControllerClass {
       );
 
       if (this._pinchDistance > 0 && distance > 0) {
-        const ratio = this._pinchDistance / distance;
-
         this.targetViewSize = clamp(
-          this.targetViewSize * ratio,
+          this.targetViewSize * (this._pinchDistance / distance),
           MIN_VIEW,
           MAX_VIEW
         );
@@ -488,7 +478,7 @@ class NavigationControllerClass {
     try {
       this.canvas.releasePointerCapture(event.pointerId);
     } catch (error) {
-      // Захват мог быть уже снят браузером.
+      // Захват мог быть снят браузером.
     }
 
     if (this._pointers.size === 1) {
@@ -522,7 +512,7 @@ class NavigationControllerClass {
     if (isClick) {
       this.velocity.set(0, 0, 0);
 
-      EventBus.emit(INPUT_EVENTS.CLICK, {
+      emitSafe(INPUT_EVENTS.CLICK, {
         x: event.clientX,
         y: event.clientY,
         button: event.button
@@ -560,7 +550,7 @@ class NavigationControllerClass {
   }
 
   // ==========================================================
-  // Ввод: клавиатура
+  // Клавиатура
   // ==========================================================
 
   _bindKeyboard() {
@@ -595,18 +585,18 @@ class NavigationControllerClass {
 
     switch (event.code) {
       case "Escape":
-        EventBus.emit(INPUT_EVENTS.EXIT_BUILD_MODE_REQUESTED, {});
+        emitSafe(INPUT_EVENTS.EXIT_BUILD_MODE_REQUESTED, {});
         break;
 
       case "Space":
         event.preventDefault();
-        EventBus.emit(INPUT_EVENTS.ROTATE_BUILDING_REQUESTED, {});
+        emitSafe(INPUT_EVENTS.ROTATE_BUILDING_REQUESTED, {});
         break;
 
       case "Enter":
       case "NumpadEnter":
         event.preventDefault();
-        EventBus.emit(INPUT_EVENTS.PAUSE_TOGGLE_REQUESTED, {});
+        emitSafe(INPUT_EVENTS.PAUSE_TOGGLE_REQUESTED, {});
         break;
 
       case "KeyQ":
@@ -647,7 +637,7 @@ class NavigationControllerClass {
   }
 
   // ==========================================================
-  // Публичное управление
+  // Управление
   // ==========================================================
 
   panPixels(dx, dy) {
@@ -659,18 +649,17 @@ class NavigationControllerClass {
     const moveX = -dx * scale;
     const moveZ = dy * scale * verticalScale;
 
-    this.goal.x += basis.right.x * moveX + basis.forward.x * moveZ;
-    this.goal.z += basis.right.z * moveX + basis.forward.z * moveZ;
+    const worldX = basis.right.x * moveX + basis.forward.x * moveZ;
+    const worldZ = basis.right.z * moveX + basis.forward.z * moveZ;
+
+    this.goal.x += worldX;
+    this.goal.z += worldZ;
 
     this._clampGoal();
 
-    this.velocity.set(
-      (basis.right.x * moveX + basis.forward.x * moveZ) * 12,
-      0,
-      (basis.right.z * moveX + basis.forward.z * moveZ) * 12
-    );
+    this.velocity.set(worldX * 12, 0, worldZ * 12);
 
-    EventBus.emit(EVENTS.CAMERA.PANNED, {
+    emitSafe(EVENTS.CAMERA && EVENTS.CAMERA.PANNED, {
       x: this.goal.x,
       z: this.goal.z
     });
@@ -680,13 +669,13 @@ class NavigationControllerClass {
     this.targetYaw -= dx * 0.0062;
     this.targetPitch = clamp(this.targetPitch + dy * 0.004, 0.28, 1.42);
 
-    EventBus.emit(EVENTS.CAMERA.ROTATED, { yaw: this.targetYaw });
+    emitSafe(EVENTS.CAMERA && EVENTS.CAMERA.ROTATED, { yaw: this.targetYaw });
   }
 
   rotateDegrees(degrees) {
     this.targetYaw += (degrees * Math.PI) / 180;
 
-    EventBus.emit(EVENTS.CAMERA.ROTATED, { yaw: this.targetYaw });
+    emitSafe(EVENTS.CAMERA && EVENTS.CAMERA.ROTATED, { yaw: this.targetYaw });
   }
 
   zoomWheel(deltaY) {
@@ -694,7 +683,7 @@ class NavigationControllerClass {
 
     this.targetViewSize = clamp(this.targetViewSize * factor, MIN_VIEW, MAX_VIEW);
 
-    EventBus.emit(EVENTS.CAMERA.ZOOM_CHANGED, {
+    emitSafe(EVENTS.CAMERA && EVENTS.CAMERA.ZOOM_CHANGED, {
       viewSize: this.targetViewSize
     });
   }
@@ -711,15 +700,15 @@ class NavigationControllerClass {
       MAX_VIEW
     );
 
-    EventBus.emit(EVENTS.CAMERA.ZOOM_CHANGED, {
+    emitSafe(EVENTS.CAMERA && EVENTS.CAMERA.ZOOM_CHANGED, {
       viewSize: this.targetViewSize
     });
 
-    EventBus.emit(EVENTS.CAMERA.ROTATED, { yaw: this.targetYaw });
+    emitSafe(EVENTS.CAMERA && EVENTS.CAMERA.ROTATED, { yaw: this.targetYaw });
   }
 
   // ==========================================================
-  // Покадровое обновление
+  // Кадр
   // ==========================================================
 
   frame(deltaSeconds) {
@@ -729,12 +718,9 @@ class NavigationControllerClass {
 
     const cc = CameraController;
 
-    // Режимы слежения и первого лица обслуживает CameraController.
     if (cc && cc.mode && cc.mode !== "free") {
       if (this._originals.frame) {
-        this._delegating = true;
         this._originals.frame(deltaSeconds);
-        this._delegating = false;
       }
 
       this._mirrorToController();
@@ -795,9 +781,7 @@ class NavigationControllerClass {
 
     this._clampGoal();
 
-    const decay = Math.exp(-dt * INERTIA_DECAY);
-
-    this.velocity.multiplyScalar(decay);
+    this.velocity.multiplyScalar(Math.exp(-dt * INERTIA_DECAY));
   }
 
   _applyToCamera() {
@@ -913,10 +897,6 @@ class NavigationControllerClass {
 
     return raycaster.ray.intersectPlane(plane, hit) ? hit : null;
   }
-
-  // ==========================================================
-  // Освобождение ресурсов
-  // ==========================================================
 
   dispose() {
     if (!this.initialized) {

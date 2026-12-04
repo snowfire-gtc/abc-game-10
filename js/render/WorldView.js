@@ -265,206 +265,116 @@ class WorldViewClass {
   _createSharedResources() {
     const T = this.THREE;
 
-    // --- Клетки и дорожная разметка ---
     this._geometries.tile = new T.BoxGeometry(1, 0.2, 1);
-    this._geometries.laneDash = new T.BoxGeometry(0.07, 0.02, 0.46);
+    this._geometries.firTrunk = new T.CylinderGeometry(0.06, 0.08, 0.32, 6);
+    this._geometries.firCrown = new T.ConeGeometry(0.33, 0.95, 7);
+    this._geometries.pole = new T.CylinderGeometry(0.045, 0.045, 1, 6);
+    this._geometries.head = new T.BoxGeometry(0.16, 0.28, 0.16);
+    this._geometries.lampBulb = new T.SphereGeometry(0.11, 8, 6);
+    this._geometries.disc = new T.CylinderGeometry(0.34, 0.34, 0.03, 20);
+    this._geometries.roofPlate = new T.BoxGeometry(1, 0.06, 1);
+    this._geometries.pillar = new T.CylinderGeometry(0.035, 0.035, 0.6, 5);
+    this._geometries.sign = new T.BoxGeometry(0.22, 0.22, 0.03);
+    this._geometries.window = new T.PlaneGeometry(0.3, 0.34);
+    this._geometries.body = new T.BoxGeometry(1, 1, 1);
+    this._geometries.chimney = new T.BoxGeometry(0.18, 0.4, 0.18);
+    this._geometries.marker = new T.BoxGeometry(0.4, 0.5, 0.06);
+
+    // Разметка полос: пунктир вдоль направления движения.
+    this._geometries.laneDash = new T.BoxGeometry(0.34, 0.02, 0.055);
+
+    // Зебра: полосы вытянуты ВДОЛЬ движения транспорта.
+    this._geometries.crosswalkBar = new T.BoxGeometry(0.82, 0.02, 0.13);
+
+    // Проезд.
     this._geometries.stripe = new T.BoxGeometry(0.16, 0.02, 0.8);
 
-    // --- Проезд 1×1 ---
-    this._geometries.drivewayRamp = new T.BoxGeometry(0.96, 0.05, 0.96);
-    this._geometries.drivewayDash = new T.BoxGeometry(0.52, 0.02, 0.1);
+    // Ворота гаража депо.
+    this._geometries.garageGate = new T.BoxGeometry(1, 1, 0.08);
 
-    // --- Зелень ---
-    this._geometries.firTrunk = new T.CylinderGeometry(0.06, 0.085, 0.34, 6);
-    this._geometries.firCrown = new T.ConeGeometry(0.34, 0.62, 7);
-    this._geometries.firCrownTop = new T.ConeGeometry(0.24, 0.44, 7);
-
-    // --- Уличные объекты ---
-    this._geometries.pole = new T.CylinderGeometry(0.045, 0.05, 1, 6);
-    this._geometries.head = new T.BoxGeometry(0.17, 0.3, 0.17);
-    this._geometries.lampArm = new T.BoxGeometry(0.26, 0.04, 0.04);
-    this._geometries.lampBulb = new T.SphereGeometry(0.115, 10, 8);
-    this._geometries.disc = new T.CylinderGeometry(0.34, 0.34, 0.035, 22);
-    this._geometries.discRing = new T.TorusGeometry(0.34, 0.028, 6, 22);
-    this._geometries.pillar = new T.CylinderGeometry(0.035, 0.035, 0.6, 5);
-    this._geometries.roofPlate = new T.BoxGeometry(1, 0.06, 1);
-    this._geometries.sign = new T.BoxGeometry(0.24, 0.24, 0.035);
-
-    // --- Парк ---
     this._geometries.parkFloor = new T.BoxGeometry(0.98, 0.05, 0.98);
-    this._geometries.fountainRim = new T.CylinderGeometry(0.42, 0.45, 0.15, 22);
-    this._geometries.fountainWater = new T.CylinderGeometry(0.37, 0.37, 0.06, 22);
-    this._geometries.fountainColumn = new T.CylinderGeometry(0.065, 0.095, 0.34, 12);
-    this._geometries.fountainBowl = new T.CylinderGeometry(0.2, 0.13, 0.075, 18);
-    this._geometries.fountainJet = new T.CylinderGeometry(0.03, 0.055, 0.32, 8);
+
+    this._geometries.fountainRim = new T.CylinderGeometry(0.42, 0.45, 0.14, 20);
+    this._geometries.fountainWater = new T.CylinderGeometry(0.37, 0.37, 0.06, 20);
+    this._geometries.fountainColumn = new T.CylinderGeometry(0.065, 0.09, 0.34, 10);
+    this._geometries.fountainBowl = new T.CylinderGeometry(0.19, 0.13, 0.07, 16);
+    this._geometries.fountainJet = new T.CylinderGeometry(0.028, 0.05, 0.3, 8);
+
     this._geometries.benchSeat = new T.BoxGeometry(0.74, 0.055, 0.28);
     this._geometries.benchBack = new T.BoxGeometry(0.74, 0.26, 0.05);
     this._geometries.benchLeg = new T.BoxGeometry(0.055, 0.17, 0.24);
     this._geometries.benchArm = new T.BoxGeometry(0.05, 0.13, 0.26);
 
-    // --- Здания ---
-    this._geometries.body = new T.BoxGeometry(1, 1, 1);
-    this._geometries.window = new T.PlaneGeometry(0.3, 0.34);
-    this._geometries.chimney = new T.BoxGeometry(0.18, 0.42, 0.18);
-    this._geometries.marker = new T.BoxGeometry(0.4, 0.5, 0.06);
-    this._geometries.garageGate = new T.BoxGeometry(0.62, 0.42, 0.05);
-
-    // ---------- Материалы ----------
-
-    this._materials.laneDash = new T.MeshStandardMaterial({
-      color: 0xe8ecf4,
-      roughness: 0.6,
-      emissive: 0x1a1d24,
-      emissiveIntensity: 0.3
-    });
-
-    this._materials.stripe = new T.MeshStandardMaterial({
-      color: 0xf4f7fc,
-      roughness: 0.55
-    });
-
-    this._materials.drivewayRamp = new T.MeshStandardMaterial({
-      color: 0x7d8494,
-      roughness: 0.8
-    });
-
-    this._materials.drivewayDash = new T.MeshStandardMaterial({
-      color: 0xffd34d,
-      roughness: 0.45,
-      emissive: 0xffb800,
-      emissiveIntensity: 0.45
-    });
-
-    this._materials.firTrunk = new T.MeshStandardMaterial({
-      color: 0x6b4a2f,
-      roughness: 0.9
-    });
-
-    this._materials.firCrown = new T.MeshStandardMaterial({
-      color: 0x2c6b39,
-      roughness: 0.85
-    });
-
-    this._materials.firCrownTop = new T.MeshStandardMaterial({
-      color: 0x37804a,
-      roughness: 0.85
-    });
-
-    this._materials.pole = new T.MeshStandardMaterial({
-      color: 0x8b93a3,
-      roughness: 0.5,
-      metalness: 0.35
-    });
-
+    this._materials.firTrunk = new T.MeshStandardMaterial({ color: 0x6b4a2f });
+    this._materials.firCrown = new T.MeshStandardMaterial({ color: 0x2f6b3a });
+    this._materials.pole = new T.MeshStandardMaterial({ color: 0x8b93a3 });
     this._materials.head = new T.MeshStandardMaterial({
       color: 0xffffff,
-      roughness: 0.4,
-      emissive: 0xffffff,
-      emissiveIntensity: 0.55
+      emissive: 0x000000,
+      emissiveIntensity: 1
     });
-
-    this._materials.lampArm = new T.MeshStandardMaterial({
-      color: 0x767e8e,
-      roughness: 0.5,
-      metalness: 0.4
-    });
-
     this._materials.lampBulb = new T.MeshStandardMaterial({
-      color: 0xfff3cd,
+      color: 0xfff0c0,
       emissive: 0xffd34d,
-      emissiveIntensity: 0.2,
-      roughness: 0.3
+      emissiveIntensity: 0.2
     });
-
     this._materials.disc = new T.MeshStandardMaterial({
       color: 0xffffff,
-      roughness: 0.35,
-      emissive: 0xffffff,
-      emissiveIntensity: 0.45
+      emissive: 0x000000,
+      emissiveIntensity: 0.55
     });
-
-    this._materials.discRing = new T.MeshStandardMaterial({
-      color: 0x1b2030,
-      roughness: 0.6
-    });
-
-    this._materials.pillar = new T.MeshStandardMaterial({
-      color: 0xc8cedb,
-      roughness: 0.55,
-      metalness: 0.2
-    });
-
-    this._materials.roof = new T.MeshStandardMaterial({
-      color: 0x8a4b3c,
-      roughness: 0.8
-    });
-
+    this._materials.roof = new T.MeshStandardMaterial({ color: 0x8a4b3c });
+    this._materials.pillar = new T.MeshStandardMaterial({ color: 0xc8cedb });
     this._materials.sign = new T.MeshStandardMaterial({
       color: 0xffd34d,
-      emissive: 0x3a2a00,
-      emissiveIntensity: 0.5,
-      roughness: 0.4
+      emissive: 0x2a2000,
+      emissiveIntensity: 0.4
+    });
+    this._materials.chimney = new T.MeshStandardMaterial({ color: 0x6f4a3a });
+    this._materials.door = new T.MeshStandardMaterial({ color: 0x3b2a1c });
+    this._materials.garage = new T.MeshStandardMaterial({ color: 0x22262f });
+    this._materials.damaged = new T.MeshStandardMaterial({ color: 0x0a0a0a });
+
+    this._materials.marking = new T.MeshStandardMaterial({
+      color: 0xeef2f8,
+      roughness: 0.6,
+      emissive: 0x3a4150,
+      emissiveIntensity: 0.35
     });
 
     this._materials.parkFloor = new T.MeshStandardMaterial({
-      color: 0xa9b1be,
+      color: 0xa8b0bd,
       roughness: 0.85
     });
-
     this._materials.stone = new T.MeshStandardMaterial({
-      color: 0xc6cdd9,
-      roughness: 0.6
+      color: 0xc3cad6,
+      roughness: 0.65
     });
-
     this._materials.water = new T.MeshStandardMaterial({
-      color: 0x5fc6ea,
-      roughness: 0.1,
-      metalness: 0.4,
+      color: 0x63c8ea,
+      roughness: 0.12,
+      metalness: 0.35,
       transparent: true,
       opacity: 0.86,
       emissive: 0x0f3b4a,
       emissiveIntensity: 0.4
     });
-
     this._materials.jet = new T.MeshStandardMaterial({
-      color: 0xc8efff,
-      roughness: 0.08,
+      color: 0xbfeaff,
+      roughness: 0.1,
       transparent: true,
-      opacity: 0.72,
-      emissive: 0x2f7f9c,
+      opacity: 0.7,
+      emissive: 0x2a6f88,
       emissiveIntensity: 0.6
     });
-
     this._materials.wood = new T.MeshStandardMaterial({
       color: 0xa9713f,
-      roughness: 0.82
+      roughness: 0.8
     });
-
     this._materials.metal = new T.MeshStandardMaterial({
-      color: 0x474e5d,
+      color: 0x49505f,
       roughness: 0.45,
-      metalness: 0.5
-    });
-
-    this._materials.chimney = new T.MeshStandardMaterial({
-      color: 0x6f4a3a,
-      roughness: 0.85
-    });
-
-    this._materials.door = new T.MeshStandardMaterial({
-      color: 0x3b2a1c,
-      roughness: 0.7
-    });
-
-    this._materials.garage = new T.MeshStandardMaterial({
-      color: 0x252a34,
-      roughness: 0.55,
-      metalness: 0.25
-    });
-
-    this._materials.damaged = new T.MeshStandardMaterial({
-      color: 0x0a0a0a,
-      roughness: 0.95
+      metalness: 0.45
     });
   }
 
@@ -528,53 +438,43 @@ class WorldViewClass {
     const T = this.THREE;
 
     const definitions = [
-      ["laneDash", this._geometries.laneDash, this._materials.laneDash, false, false],
-      ["stripe", this._geometries.stripe, this._materials.stripe, false, false],
+      ["firTrunk", this._geometries.firTrunk, this._materials.firTrunk, true],
+      ["firCrown", this._geometries.firCrown, this._materials.firCrown, true],
+      ["laneDash", this._geometries.laneDash, this._materials.marking, false],
+      ["crosswalkBar", this._geometries.crosswalkBar, this._materials.marking, false],
+      ["stripe", this._geometries.stripe, this._materials.marking, false],
+      ["pole", this._geometries.pole, this._materials.pole, true],
+      ["head", this._geometries.head, this._materials.head, false],
+      ["lampBulb", this._geometries.lampBulb, this._materials.lampBulb, false],
+      ["disc", this._geometries.disc, this._materials.disc, false],
+      ["roofPlate", this._geometries.roofPlate, this._materials.roof, true],
+      ["pillar", this._geometries.pillar, this._materials.pillar, false],
+      ["sign", this._geometries.sign, this._materials.sign, false],
+      ["garageGate", this._geometries.garageGate, this._materials.garage, false],
 
-      ["drivewayRamp", this._geometries.drivewayRamp, this._materials.drivewayRamp, false, true],
-      ["drivewayDash", this._geometries.drivewayDash, this._materials.drivewayDash, false, false],
-
-      ["firTrunk", this._geometries.firTrunk, this._materials.firTrunk, true, false],
-      ["firCrown", this._geometries.firCrown, this._materials.firCrown, true, false],
-      ["firCrownTop", this._geometries.firCrownTop, this._materials.firCrownTop, true, false],
-
-      ["pole", this._geometries.pole, this._materials.pole, true, false],
-      ["head", this._geometries.head, this._materials.head, false, true],
-      ["lampArm", this._geometries.lampArm, this._materials.lampArm, false, false],
-      ["lampBulb", this._geometries.lampBulb, this._materials.lampBulb, false, false],
-
-      ["disc", this._geometries.disc, this._materials.disc, false, true],
-      ["discRing", this._geometries.discRing, this._materials.discRing, false, false],
-
-      ["pillar", this._geometries.pillar, this._materials.pillar, true, false],
-      ["roofPlate", this._geometries.roofPlate, this._materials.roof, true, false],
-      ["sign", this._geometries.sign, this._materials.sign, false, false],
-
-      ["parkFloor", this._geometries.parkFloor, this._materials.parkFloor, false, true],
-      ["fountainRim", this._geometries.fountainRim, this._materials.stone, true, false],
-      ["fountainWater", this._geometries.fountainWater, this._materials.water, false, false],
-      ["fountainColumn", this._geometries.fountainColumn, this._materials.stone, true, false],
-      ["fountainBowl", this._geometries.fountainBowl, this._materials.stone, true, false],
-      ["fountainJet", this._geometries.fountainJet, this._materials.jet, false, false],
-
-      ["benchSeat", this._geometries.benchSeat, this._materials.wood, true, false],
-      ["benchBack", this._geometries.benchBack, this._materials.wood, true, false],
-      ["benchLeg", this._geometries.benchLeg, this._materials.metal, false, false],
-      ["benchArm", this._geometries.benchArm, this._materials.metal, false, false]
+      ["parkFloor", this._geometries.parkFloor, this._materials.parkFloor, false],
+      ["fountainRim", this._geometries.fountainRim, this._materials.stone, true],
+      ["fountainWater", this._geometries.fountainWater, this._materials.water, false],
+      ["fountainColumn", this._geometries.fountainColumn, this._materials.stone, true],
+      ["fountainBowl", this._geometries.fountainBowl, this._materials.stone, true],
+      ["fountainJet", this._geometries.fountainJet, this._materials.jet, false],
+      ["benchSeat", this._geometries.benchSeat, this._materials.wood, true],
+      ["benchBack", this._geometries.benchBack, this._materials.wood, true],
+      ["benchLeg", this._geometries.benchLeg, this._materials.metal, false],
+      ["benchArm", this._geometries.benchArm, this._materials.metal, false]
     ];
 
-    for (const [id, geometry, material, castShadow, colored] of definitions) {
+    for (const [id, geometry, material, castShadow] of definitions) {
       const mesh = new T.InstancedMesh(geometry, material, MAX_PROPS);
 
       mesh.count = 0;
       mesh.frustumCulled = false;
       mesh.castShadow = castShadow;
-      mesh.receiveShadow = false;
-      mesh.name = `prop_${id}`;
+      mesh.receiveShadow = id === "parkFloor";
 
-      if (colored) {
+      if (id === "head" || id === "disc") {
         mesh.instanceColor = new T.InstancedBufferAttribute(
-          new Float32Array(MAX_PROPS * 3).fill(1),
+          new Float32Array(MAX_PROPS * 3),
           3
         );
       }
@@ -909,8 +809,6 @@ class WorldViewClass {
       counters.set(id, 0);
     }
 
-    this._stationTiles = [];
-    this._lightTiles = [];
     this._fountains = [];
 
     const push = (
@@ -927,13 +825,13 @@ class WorldViewClass {
       const mesh = this.propMeshes.get(id);
 
       if (!mesh) {
-        return -1;
+        return;
       }
 
       const index = counters.get(id);
 
       if (index >= MAX_PROPS) {
-        return -1;
+        return;
       }
 
       this._dummy.position.set(x, y, z);
@@ -943,155 +841,121 @@ class WorldViewClass {
 
       mesh.setMatrixAt(index, this._dummy.matrix);
 
-      if (color !== null && mesh.instanceColor) {
+      if (color && mesh.instanceColor) {
         this._color.set(color);
         mesh.setColorAt(index, this._color);
       }
 
       counters.set(id, index + 1);
-
-      return index;
     };
 
-    // --------------------------------------------------------
-    // Разметка полос на прямых участках дороги
-    // --------------------------------------------------------
+    const isRoadAt = (x, z) => {
+      const tile = MapGrid.getTile(x, z);
+
+      return Boolean(
+        tile &&
+        (tile.base === TILE_BASE.ROAD || tile.base === TILE_BASE.ROAD_BRIDGE)
+      );
+    };
 
     for (let z = 0; z < MapGrid.height; z += 1) {
       for (let x = 0; x < MapGrid.width; x += 1) {
         const tile = MapGrid.getTile(x, z);
 
-        if (!tile || tile.base !== TILE_BASE.ROAD) {
-          continue;
-        }
-
-        if (tile.overlay !== TILE_OVERLAY.NONE) {
-          continue;
-        }
-
-        const world = MapGrid.tileToWorld(x, z);
-        const top = TILE_TOP[TILE_BASE.ROAD];
-
-        const right = this._isRoad(x + 1, z);
-        const down = this._isRoad(x, z + 1);
-
-        // Вертикальная разделительная полоса между двумя полосами.
-        if (right && !this._isRoad(x - 1, z) && !this._isRoad(x + 2, z)) {
-          push("laneDash", world.x + 0.5, top + 0.025, world.z);
-        }
-
-        // Горизонтальная разделительная полоса.
-        if (down && !this._isRoad(x, z - 1) && !this._isRoad(x, z + 2)) {
-          push(
-            "laneDash",
-            world.x,
-            top + 0.025,
-            world.z + 0.5,
-            1,
-            1,
-            1,
-            Math.PI / 2
-          );
-        }
-      }
-    }
-
-    // --------------------------------------------------------
-    // Верхние объекты клеток
-    // --------------------------------------------------------
-
-    for (let z = 0; z < MapGrid.height; z += 1) {
-      for (let x = 0; x < MapGrid.width; x += 1) {
-        const tile = MapGrid.getTile(x, z);
-
-        if (!tile || tile.overlay === TILE_OVERLAY.NONE) {
-          continue;
-        }
-
-        // Скамейки и фонтаны рисуются по записи парка.
-        if (
-          tile.overlay === TILE_OVERLAY.BENCH ||
-          tile.overlay === TILE_OVERLAY.FOUNTAIN
-        ) {
+        if (!tile) {
           continue;
         }
 
         const world = MapGrid.tileToWorld(x, z);
         const top = TILE_TOP[tile.base] || 0;
 
+        // Пунктир между полосами движения.
+        if (
+          (tile.base === TILE_BASE.ROAD || tile.base === TILE_BASE.ROAD_BRIDGE) &&
+          tile.overlay !== TILE_OVERLAY.CROSSWALK &&
+          tile.overlay !== TILE_OVERLAY.DRIVEWAY
+        ) {
+          const left = isRoadAt(x - 1, z);
+          const right = isRoadAt(x + 1, z);
+          const up = isRoadAt(x, z - 1);
+          const down = isRoadAt(x, z + 1);
+
+          const neighbors =
+            (left ? 1 : 0) + (right ? 1 : 0) + (up ? 1 : 0) + (down ? 1 : 0);
+
+          if (neighbors <= 2) {
+            if (down && !up) {
+              push("laneDash", world.x - 0.25, top + 0.021, world.z + 0.5);
+              push("laneDash", world.x + 0.25, top + 0.021, world.z + 0.5);
+            }
+
+            if (right && !left) {
+              push("laneDash", world.x + 0.5, top + 0.021, world.z - 0.25, 1, 1, 1, Math.PI / 2);
+              push("laneDash", world.x + 0.5, top + 0.021, world.z + 0.25, 1, 1, 1, Math.PI / 2);
+            }
+          }
+        }
+
+        if (tile.overlay === TILE_OVERLAY.NONE) {
+          continue;
+        }
+
+        if (
+          tile.overlay === TILE_OVERLAY.BENCH ||
+          tile.overlay === TILE_OVERLAY.FOUNTAIN ||
+          tile.overlay === TILE_OVERLAY.PRINT_STATION
+        ) {
+          continue;
+        }
+
         switch (tile.overlay) {
           case TILE_OVERLAY.FIR:
-            this._pushFir(push, world.x, world.z, top);
+            push("firTrunk", world.x, top + 0.16, world.z);
+            push("firCrown", world.x, top + 0.78, world.z);
             break;
 
           case TILE_OVERLAY.DRIVEWAY:
-            push("drivewayRamp", world.x, top + 0.015, world.z);
-            push("drivewayDash", world.x, top + 0.05, world.z - 0.26);
-            push("drivewayDash", world.x, top + 0.05, world.z + 0.26);
+            // У проезда нет направления: разметка симметрична.
+            push("roofPlate", world.x, top + 0.014, world.z, 0.94, 1, 0.94);
+
+            push("laneDash", world.x, top + 0.05, world.z - 0.30, 1.6, 1, 1);
+            push("laneDash", world.x, top + 0.05, world.z + 0.30, 1.6, 1, 1);
+            push("laneDash", world.x - 0.30, top + 0.05, world.z, 1.6, 1, 1, Math.PI / 2);
+            push("laneDash", world.x + 0.30, top + 0.05, world.z, 1.6, 1, 1, Math.PI / 2);
             break;
 
-          case TILE_OVERLAY.CROSSWALK:
+          case TILE_OVERLAY.CROSSWALK: {
+            // Ориентация берётся из карты: она выбрана автоматически
+            // при генерации мира и при строительстве.
+            const axis = MapGrid.getCrosswalkAxis(x, z);
+
             for (let i = -1; i <= 1; i += 1) {
-              push("stripe", world.x + i * 0.28, top + 0.025, world.z);
+              if (axis === "x") {
+                push("crosswalkBar", world.x, top + 0.022, world.z + i * 0.30);
+              } else {
+                push(
+                  "crosswalkBar",
+                  world.x + i * 0.30,
+                  top + 0.022,
+                  world.z,
+                  1, 1, 1,
+                  Math.PI / 2
+                );
+              }
             }
-            break;
 
-          case TILE_OVERLAY.TRAFFIC_LIGHT: {
-            push("pole", world.x, top + 0.5, world.z);
-
-            const index = push(
-              "head",
-              world.x,
-              top + 1.12,
-              world.z,
-              1,
-              1,
-              1,
-              0,
-              0x39d353
-            );
-
-            if (index >= 0) {
-              this._lightTiles.push({ x, z, index });
-            }
             break;
           }
+
+          case TILE_OVERLAY.TRAFFIC_LIGHT:
+            push("pole", world.x, top + 0.5, world.z);
+            push("head", world.x, top + 1.1, world.z, 1, 1, 1, 0, 0x39d353);
+            break;
 
           case TILE_OVERLAY.STREET_LAMP:
-            push("pole", world.x, top + 0.55, world.z, 1, 1.1, 1);
-            push("lampArm", world.x + 0.13, top + 1.08, world.z);
-            push("lampBulb", world.x + 0.25, top + 1.02, world.z);
+            push("pole", world.x, top + 0.5, world.z);
+            push("lampBulb", world.x, top + 1.05, world.z);
             break;
-
-          case TILE_OVERLAY.PRINT_STATION: {
-            const index = push(
-              "disc",
-              world.x,
-              top + 0.035,
-              world.z,
-              1,
-              1,
-              1,
-              0,
-              0xffd34d
-            );
-
-            push(
-              "discRing",
-              world.x,
-              top + 0.05,
-              world.z,
-              1,
-              1,
-              1,
-              Math.PI / 2
-            );
-
-            if (index >= 0) {
-              this._stationTiles.push({ x, z, index });
-            }
-            break;
-          }
 
           case TILE_OVERLAY.BUS_STOP:
             for (const [dx, dz] of [
@@ -1103,18 +967,17 @@ class WorldViewClass {
               push("pillar", world.x + dx, top + 0.3, world.z + dz);
             }
 
-            push("roofPlate", world.x, top + 0.64, world.z, 0.96, 1, 0.96);
-            push("pole", world.x + 0.4, top + 0.28, world.z + 0.4, 1, 0.5, 1);
-            push("sign", world.x + 0.4, top + 0.56, world.z + 0.4);
+            push("roofPlate", world.x, top + 0.63, world.z, 0.95, 1, 0.95);
+            push("sign", world.x + 0.4, top + 0.5, world.z + 0.4);
             break;
 
           case TILE_OVERLAY.DOCK_SIDE:
-            push("pole", world.x, top + 0.24, world.z, 1, 0.48, 1);
-            push("sign", world.x, top + 0.5, world.z);
+            push("pole", world.x, top + 0.22, world.z, 1, 0.45, 1);
+            push("sign", world.x, top + 0.45, world.z);
             break;
 
           case TILE_OVERLAY.DOCK_WATER:
-            push("roofPlate", world.x, 0.05, world.z, 0.92, 1, 0.92);
+            push("roofPlate", world.x, 0.06, world.z, 0.9, 1, 0.9);
             break;
 
           default:
@@ -1123,23 +986,32 @@ class WorldViewClass {
       }
     }
 
-    // --------------------------------------------------------
-    // Парки: открытые площадки
-    // --------------------------------------------------------
+    // Площадь типографии.
+    for (const typography of BuildingRegistry.getBuildingsByType("typography")) {
+      const apronZ =
+        typography.apron && Number.isFinite(typography.apron.z)
+          ? typography.apron.z
+          : typography.z + (typography.depth || 2);
 
-    let parks = [];
+      const width = typography.width || 1;
 
-    try {
-      const list = BuildingRegistry.getBuildingsByType("park");
+      for (let i = 0; i < width; i += 1) {
+        const tile = MapGrid.getTile(typography.x + i, apronZ);
 
-      if (Array.isArray(list)) {
-        parks = list;
+        if (!tile) {
+          continue;
+        }
+
+        const world = MapGrid.tileToWorld(typography.x + i, apronZ);
+        const top = TILE_TOP[tile.base] || 0;
+
+        push("parkFloor", world.x, top + 0.03, world.z);
+        push("disc", world.x, top + 0.07, world.z, 1, 1, 1, 0, 0xffd34d);
       }
-    } catch (error) {
-      parks = [];
     }
 
-    for (const park of parks) {
+    // Парки.
+    for (const park of BuildingRegistry.getBuildingsByType("park")) {
       this._pushPark(push, park);
     }
 
@@ -1301,20 +1173,7 @@ class WorldViewClass {
 
     this.buildingViews.clear();
 
-    let buildings = [];
-
-    try {
-      const list = BuildingRegistry.getAllBuildings();
-
-      if (Array.isArray(list)) {
-        buildings = list;
-      }
-    } catch (error) {
-      buildings = [];
-    }
-
-    for (const building of buildings) {
-      // Парк, остановки и причалы не имеют корпуса.
+    for (const building of BuildingRegistry.getAllBuildings()) {
       if (
         building.type === "busStop" ||
         building.type === "dock" ||
@@ -1326,10 +1185,13 @@ class WorldViewClass {
 
       const group = new T.Group();
 
-      const width = Math.max(1, building.width || 1);
-      const depth = Math.max(1, building.depth || 1);
+      const width = building.width;
+      const depth = building.depth;
+
+      const isDepot = building.type === "busDepot" || building.type === "seaDepot";
+
       const floors = Math.max(1, building.floors || 1);
-      const height = floors * 0.7;
+      const height = isDepot ? 1.55 : floors * 0.7;
 
       const centerWorld = MapGrid.tileToWorld(
         building.x + (width - 1) / 2,
@@ -1342,8 +1204,7 @@ class WorldViewClass {
         ? this._materials.damaged
         : new T.MeshStandardMaterial({
             color: this._buildingColor(building.type),
-            roughness: 0.76,
-            metalness: 0.04
+            roughness: 0.75
           });
 
       const body = new T.Mesh(this._geometries.body, bodyMaterial);
@@ -1356,36 +1217,71 @@ class WorldViewClass {
 
       if (!damaged) {
         const roof = new T.Mesh(this._geometries.roofPlate, this._materials.roof);
-        roof.scale.set(width * 0.99, 1, depth * 0.99);
+        roof.scale.set(width * 0.98, 1, depth * 0.98);
         roof.position.set(centerWorld.x, height + 0.04, centerWorld.z);
         roof.castShadow = true;
         group.add(roof);
 
-        const chimney = new T.Mesh(
-          this._geometries.chimney,
-          this._materials.chimney
-        );
-
-        chimney.position.set(
-          centerWorld.x + width * 0.26,
-          height + 0.25,
-          centerWorld.z - depth * 0.22
-        );
-
-        chimney.castShadow = true;
-        group.add(chimney);
+        if (!isDepot) {
+          const chimney = new T.Mesh(this._geometries.chimney, this._materials.chimney);
+          chimney.position.set(
+            centerWorld.x + width * 0.25,
+            height + 0.24,
+            centerWorld.z - depth * 0.2
+          );
+          chimney.castShadow = true;
+          group.add(chimney);
+        }
       }
 
-      // Окна: по одному на клетку на этаж, с двух сторон.
+      // Депо: широкие ворота гаража и вывеска.
+      if (isDepot && building.garage) {
+        const dx = building.garage.x - (building.x + (width - 1) / 2);
+        const dz = building.garage.z - (building.z + (depth - 1) / 2);
+
+        const alongX = Math.abs(dx) > Math.abs(dz);
+
+        const gate = new T.Mesh(this._geometries.garageGate, this._materials.garage);
+
+        if (alongX) {
+          gate.scale.set(depth * 0.62, height * 0.72, 1);
+          gate.rotation.y = Math.PI / 2;
+          gate.position.set(
+            centerWorld.x + Math.sign(dx || 1) * (width * 0.47),
+            height * 0.38,
+            centerWorld.z
+          );
+        } else {
+          gate.scale.set(width * 0.62, height * 0.72, 1);
+          gate.position.set(
+            centerWorld.x,
+            height * 0.38,
+            centerWorld.z + Math.sign(dz || 1) * (depth * 0.47)
+          );
+        }
+
+        group.add(gate);
+
+        if (!damaged) {
+          const sign = new T.Mesh(this._geometries.sign, this._materials.sign);
+          sign.scale.set(2.6, 1.4, 1);
+
+          sign.position.copy(gate.position);
+          sign.position.y = height * 0.86;
+          sign.rotation.y = gate.rotation.y;
+
+          group.add(sign);
+        }
+      }
+
       const windowMaterial = new T.MeshStandardMaterial({
-        color: damaged ? 0x101010 : 0x2b3550,
+        color: damaged ? 0x111111 : 0x2b3550,
         emissive: new T.Color(0xffd98a),
-        emissiveIntensity: 0,
-        roughness: 0.25,
-        metalness: 0.15
+        emissiveIntensity: 0
       });
 
-      const windowCount = Math.max(1, width * floors * 2);
+      const windowRows = isDepot ? 1 : floors;
+      const windowCount = Math.max(1, width * windowRows * 2);
 
       const windows = new T.InstancedMesh(
         this._geometries.window,
@@ -1393,23 +1289,17 @@ class WorldViewClass {
         windowCount
       );
 
-      windows.frustumCulled = false;
-
       let windowIndex = 0;
 
-      for (let floor = 0; floor < floors; floor += 1) {
+      for (let floor = 0; floor < windowRows; floor += 1) {
         for (let dx = 0; dx < width; dx += 1) {
           for (const side of [-1, 1]) {
-            if (windowIndex >= windowCount) {
-              break;
-            }
-
             const cell = MapGrid.tileToWorld(building.x + dx, building.z);
 
             this._dummy.position.set(
               cell.x,
-              floor * 0.7 + 0.42,
-              centerWorld.z + side * (depth * 0.47 + 0.012)
+              isDepot ? height * 0.78 : floor * 0.7 + 0.42,
+              centerWorld.z + side * (depth * 0.47 + 0.01)
             );
 
             this._dummy.rotation.set(0, side > 0 ? 0 : Math.PI, 0);
@@ -1426,69 +1316,17 @@ class WorldViewClass {
       windows.instanceMatrix.needsUpdate = true;
       group.add(windows);
 
-      // Дверь
       if (building.door) {
         const doorWorld = MapGrid.tileToWorld(building.door.x, building.door.z);
 
-        const sideZ = Math.sign(doorWorld.z - centerWorld.z);
-
-        if (Math.abs(doorWorld.z - centerWorld.z) >= Math.abs(doorWorld.x - centerWorld.x)) {
-          const door = new T.Mesh(this._geometries.marker, this._materials.door);
-
-          door.position.set(
-            doorWorld.x,
-            0.28,
-            centerWorld.z + (sideZ || 1) * (depth * 0.47)
-          );
-
-          group.add(door);
-        } else {
-          const door = new T.Mesh(this._geometries.marker, this._materials.door);
-
-          door.rotation.y = Math.PI / 2;
-          door.position.set(
-            centerWorld.x + (Math.sign(doorWorld.x - centerWorld.x) || 1) * (width * 0.47),
-            0.28,
-            doorWorld.z
-          );
-
-          group.add(door);
-        }
-      }
-
-      // Гараж
-      if (building.garage) {
-        const garageWorld = MapGrid.tileToWorld(
-          building.garage.x,
-          building.garage.z
+        const door = new T.Mesh(this._geometries.marker, this._materials.door);
+        door.position.set(
+          doorWorld.x,
+          0.28,
+          centerWorld.z +
+            Math.sign(doorWorld.z - centerWorld.z || 1) * (depth * 0.47)
         );
-
-        const gate = new T.Mesh(
-          this._geometries.garageGate,
-          this._materials.garage
-        );
-
-        if (
-          Math.abs(garageWorld.z - centerWorld.z) >=
-          Math.abs(garageWorld.x - centerWorld.x)
-        ) {
-          gate.position.set(
-            garageWorld.x,
-            0.23,
-            centerWorld.z +
-              (Math.sign(garageWorld.z - centerWorld.z) || -1) * (depth * 0.47)
-          );
-        } else {
-          gate.rotation.y = Math.PI / 2;
-          gate.position.set(
-            centerWorld.x +
-              (Math.sign(garageWorld.x - centerWorld.x) || -1) * (width * 0.47),
-            0.23,
-            garageWorld.z
-          );
-        }
-
-        group.add(gate);
+        group.add(door);
       }
 
       group.userData.buildingId = building.id;
@@ -1500,8 +1338,6 @@ class WorldViewClass {
         body,
         windows,
         windowMaterial,
-        bodyMaterial,
-        ownsBodyMaterial: !damaged,
         building
       });
     }
@@ -1663,75 +1499,82 @@ class WorldViewClass {
   }
 
   _updateSky() {
-    const sky = this._skyState();
+    const sky = CelestialSystem.getSkyState();
+    const T = this.THREE;
 
-    const blend = sky.sunVisible ? Math.max(0, Math.min(1, sky.sun.elevation)) : 0;
+    const dayColor = new T.Color(0x8fc4e8);
+    const nightColor = new T.Color(0x070d1e);
 
-    this._bgColor.copy(this._nightColor).lerp(this._dayColor, blend);
+    const blend = sky.sunVisible ? sky.sun.elevation : 0;
+    const background = nightColor.clone().lerp(dayColor, blend);
 
-    this.scene.background = this._bgColor;
+    this.scene.background = background;
 
-    if (this.scene.fog && this.scene.fog.color) {
-      this.scene.fog.color.copy(this._bgColor);
+    if (this.scene.fog) {
+      this.scene.fog.color.copy(background);
     }
 
     if (Renderer.sunLight) {
       const source = sky.sunVisible ? sky.sun : sky.moon;
 
       Renderer.sunLight.position.set(
-        source.position.x * 72,
-        Math.max(8, source.position.y * 72),
-        source.position.z * 72
+        source.position.x * 70,
+        Math.max(6, source.position.y * 70),
+        source.position.z * 70
       );
 
       Renderer.sunLight.intensity = sky.sunVisible
-        ? 0.35 + blend * 0.9
-        : 0.2;
+        ? 0.35 + sky.sun.elevation * 0.85
+        : 0.18;
 
-      if (Renderer.sunLight.color) {
-        Renderer.sunLight.color.setHex(sky.sunVisible ? 0xfff2cc : 0xbcd0ff);
-      }
+      Renderer.sunLight.color.setHex(sky.sunVisible ? 0xfff2cc : 0xbcd0ff);
     }
 
     if (Renderer.ambientLight) {
-      Renderer.ambientLight.intensity = Number.isFinite(sky.ambient)
-        ? sky.ambient
-        : 0.6;
+      Renderer.ambientLight.intensity = sky.ambient;
     }
 
-    this._sun.visible = Boolean(sky.sunVisible);
-    this._moon.visible = Boolean(sky.moonVisible);
+    if (this._sun) {
+      this._sun.visible = sky.sunVisible;
 
-    if (sky.sunVisible) {
-      this._sun.position.set(
-        sky.sun.position.x * 155,
-        sky.sun.position.y * 155 + 10,
-        sky.sun.position.z * 155
-      );
-
-      this._sunHalo.material.opacity = 0.1 + blend * 0.14;
+      if (sky.sunVisible) {
+        this._sun.position.set(
+          sky.sun.position.x * 150,
+          sky.sun.position.y * 150 + 8,
+          sky.sun.position.z * 150
+        );
+      }
     }
 
-    if (sky.moonVisible) {
-      this._moon.position.set(
-        sky.moon.position.x * 155,
-        sky.moon.position.y * 155 + 10,
-        sky.moon.position.z * 155
-      );
+    if (this._moon) {
+      this._moon.visible = sky.moonVisible;
+
+      if (sky.moonVisible) {
+        this._moon.position.set(
+          sky.moon.position.x * 150,
+          sky.moon.position.y * 150 + 8,
+          sky.moon.position.z * 150
+        );
+      }
     }
 
-    const starsVisible = Boolean(sky.starsVisible);
+    if (this._stars && this._stars.material) {
+      this._stars.material.opacity = sky.starsVisible ? 0.9 : 0;
+      this._stars.visible = sky.starsVisible;
+    }
 
-    this._stars.visible = starsVisible;
-    this._stars.material.opacity = starsVisible
-      ? 0.72 + Math.sin(this._time * 0.8) * 0.12
-      : 0;
+    // Подсветка материалов пишется только если они существуют.
+    if (this._materials.lampBulb) {
+      this._materials.lampBulb.emissiveIntensity = sky.isNight ? 1.2 : 0.15;
+    }
 
-    this._materials.lampBulb.emissiveIntensity = sky.isNight ? 1.35 : 0.12;
-    this._materials.drivewayDash.emissiveIntensity = sky.isNight ? 0.85 : 0.35;
-    this._materials.jet.emissiveIntensity = sky.isNight ? 0.95 : 0.5;
-    this._materials.sign.emissiveIntensity = sky.isNight ? 0.85 : 0.4;
-    this._materials.head.emissiveIntensity = sky.isNight ? 0.9 : 0.5;
+    if (this._materials.jet) {
+      this._materials.jet.emissiveIntensity = sky.isNight ? 0.9 : 0.45;
+    }
+
+    if (this._materials.water) {
+      this._materials.water.opacity = 0.86;
+    }
   }
 
   _updateCloudShadows() {
@@ -1888,7 +1731,7 @@ class WorldViewClass {
   }
 
   _updateFountains() {
-    if (!this._fountains.length) {
+    if (!this._fountains || !this._fountains.length) {
       return;
     }
 
@@ -1904,16 +1747,16 @@ class WorldViewClass {
       }
 
       const wave = Math.sin(this._time * 3.4 + fountain.phase);
-      const height = 0.78 + wave * 0.3;
+      const height = 0.75 + wave * 0.28;
 
       this._dummy.position.set(
         fountain.x,
-        fountain.y + (height - 1) * 0.15,
+        fountain.y + (height - 1) * 0.14,
         fountain.z
       );
 
-      this._dummy.rotation.set(0, this._time * 0.7, 0);
-      this._dummy.scale.set(0.86 + wave * 0.14, height, 0.86 + wave * 0.14);
+      this._dummy.rotation.set(0, this._time * 0.6, 0);
+      this._dummy.scale.set(0.85 + wave * 0.12, height, 0.85 + wave * 0.12);
       this._dummy.updateMatrix();
 
       mesh.setMatrixAt(fountain.index, this._dummy.matrix);
@@ -1921,8 +1764,10 @@ class WorldViewClass {
 
     mesh.instanceMatrix.needsUpdate = true;
 
-    this._materials.water.emissiveIntensity =
-      0.34 + Math.sin(this._time * 2.1) * 0.12;
+    if (this._materials.water) {
+      this._materials.water.emissiveIntensity =
+        0.32 + Math.sin(this._time * 2.1) * 0.12;
+    }
   }
 
   _updateWindows(deltaSeconds) {

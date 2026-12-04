@@ -1249,62 +1249,72 @@ export const CONFIG = {
 // ============================================================
 
 /**
- * Возвращает цену типографии по уровню.
- *
- * По дизайн-документу:
- * 256 токенов за первый уровень,
- * в 2 раза дороже за каждый следующий.
- *
- * @param {number} level - уровень типографии от 1 до 9
- * @returns {number} цена
- */
-export function getTypographyPrice(level) {
-  const base = CONFIG.BUILDINGS.typography.basePrice;
-  const multiplier = CONFIG.BUILDINGS.typography.priceMultiplierPerLevel;
-  const safeLevel = Math.max(1, Math.min(level, CONFIG.BUILDINGS.typography.maxLevel));
-
-  return Math.round(base * Math.pow(multiplier, safeLevel - 1));
-}
-
-/**
- * Возвращает максимальную длину слова для типографии.
- *
- * По дизайн-документу уровень типографии определяет
- * максимальную длину собираемого слова.
- *
- * Чтобы избежать однобуквенных слов на первом уровне,
- * по умолчанию используется рекомендация:
- * уровень + 1.
- *
- * При необходимости можно переключить на строгий канон:
- * уровень = длина.
+ * Максимальная длина слова для уровня типографии.
+ * Уровень 1 → 2 буквы, уровень 9 → 10 букв.
  *
  * @param {number} level
  * @returns {number}
  */
 export function getMaxWordLength(level) {
-  const safeLevel = Math.max(1, Math.min(level, CONFIG.BUILDINGS.typography.maxLevel));
-
-  if (CONFIG.WORDS.useRecommendedWordLength) {
-    return safeLevel + 1;
-  }
-
-  return safeLevel;
+  const safeLevel = Math.max(1, Math.min(CONFIG.BUILDINGS.typography.maxLevel, level));
+  return safeLevel + 1;
 }
 
 /**
- * Возвращает размер типографии в клетках.
- * Ширина типографии - 3 клетки.
- * Длина типографии равна максимальной длине слова.
+ * Геометрия типографии.
+ *
+ * Корпус: N × 2, где N — максимальная длина слова.
+ * Площадь перед корпусом: 1 × N вдоль длинной стороны.
+ * Полный след здания: N × 3 (корпус + площадь).
  *
  * @param {number} level
- * @returns {{width:number, length:number}}
+ * @returns {{
+ *   width:number,
+ *   length:number,
+ *   bodyDepth:number,
+ *   apronDepth:number,
+ *   totalDepth:number,
+ *   stationCount:number
+ * }}
  */
 export function getTypographySize(level) {
+  const wordLength = getMaxWordLength(level);
+
   return {
-    width: CONFIG.BUILDINGS.typography.width,
-    length: getMaxWordLength(level)
+    width: wordLength,
+    length: wordLength,
+    bodyDepth: 2,
+    apronDepth: 1,
+    totalDepth: 3,
+    stationCount: wordLength
   };
+}
+
+/**
+ * Длительность печати слова в секундах симуляции.
+ *
+ * 100 / (среднее настроение букв × уровень типографии)
+ *
+ * @param {number} averageMood
+ * @param {number} level
+ * @returns {number}
+ */
+export function getPrintDuration(averageMood, level) {
+  const mood = Math.max(0.5, Number(averageMood) || 0.5);
+  const safeLevel = Math.max(1, Number(level) || 1);
+
+  return Math.max(0.4, 100 / (mood * safeLevel));
+}
+
+/**
+ * Цена типографии выбранного уровня.
+ *
+ * @param {number} level
+ * @returns {number}
+ */
+export function getTypographyPrice(level) {
+  const safeLevel = Math.max(1, Math.min(CONFIG.BUILDINGS.typography.maxLevel, level));
+  return Math.round(CONFIG.BUILDINGS.typography.basePrice * Math.pow(2, safeLevel - 1));
 }
 
 /**
