@@ -110,7 +110,7 @@ const EVENT_NAMES = {
     FIR_PLACED: "map:firPlaced",
     FIR_REMOVED: "map:firRemoved",
     CELL_OCCUPIED: "map:cellOccupied",
-    CELL_RELEASED: "map:cellReleased"
+    CELL_RELEASED: "map:cellReleased",
     CELL_FREED: "map:cellFreed",
     ROAD_NETWORK_CHANGED: "map:roadNetworkChanged",
     SIDEWALK_NETWORK_CHANGED: "map:sidewalkNetworkChanged",

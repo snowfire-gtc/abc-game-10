@@ -753,6 +753,21 @@ class MapGridClass {
     return this.isDriveable(x, z);
   }
 
+  /**
+   * Публикация события с защитой от отсутствующего имени.
+   * Если имя не определено в словаре событий, вызов пропускается,
+   * а не роняет игровой цикл.
+   */
+  _emitSafe(name, payload) {
+    if (typeof name !== "string" || name.length === 0) {
+      return false;
+    }
+
+    EventBus.emit(name, payload);
+
+    return true;
+  }
+
   reserveVehicleCell(x, z, vehicleId) {
     const tile = this.getTile(x, z);
 
@@ -762,7 +777,11 @@ class MapGridClass {
 
     tile.vehicleId = vehicleId;
 
-    EventBus.emit(EVENTS.MAP.CELL_OCCUPIED, { x, z, vehicleId });
+    this._emitSafe(EVENTS.MAP && EVENTS.MAP.CELL_OCCUPIED, {
+      x,
+      z,
+      vehicleId
+    });
 
     return true;
   }
@@ -780,7 +799,11 @@ class MapGridClass {
 
     tile.vehicleId = null;
 
-    EventBus.emit(EVENTS.MAP.CELL_RELEASED, { x, z, vehicleId });
+    this._emitSafe(EVENTS.MAP && EVENTS.MAP.CELL_RELEASED, {
+      x,
+      z,
+      vehicleId
+    });
 
     return true;
   }
