@@ -585,7 +585,7 @@ export const CONFIG = {
       id: "roadBridge",
       label: "Дорожный мост",
       price: 50,
-      size: [1, 1],
+      size: [2, 1],
       category: "road",
       forGroundTransport: true,
       buildsOverWater: true,

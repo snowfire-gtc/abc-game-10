@@ -282,6 +282,9 @@ class WorldViewClass {
 
     // Разметка полос: пунктир вдоль направления движения.
     this._geometries.laneDash = new T.BoxGeometry(0.34, 0.02, 0.055);
+	
+    // Стоп-линия перед перекрёстком: сплошная полоса поперёк полосы движения.
+    this._geometries.stopLine = new T.BoxGeometry(0.12, 0.02, 0.80);
 
     // Зебра: полосы вытянуты ВДОЛЬ движения транспорта.
     this._geometries.crosswalkBar = new T.BoxGeometry(0.82, 0.02, 0.13);
@@ -441,6 +444,7 @@ class WorldViewClass {
       ["firTrunk", this._geometries.firTrunk, this._materials.firTrunk, true],
       ["firCrown", this._geometries.firCrown, this._materials.firCrown, true],
       ["laneDash", this._geometries.laneDash, this._materials.marking, false],
+      ["stopLine", this._geometries.stopLine, this._materials.marking, false],
       ["crosswalkBar", this._geometries.crosswalkBar, this._materials.marking, false],
       ["stripe", this._geometries.stripe, this._materials.marking, false],
       ["pole", this._geometries.pole, this._materials.pole, true],
@@ -858,6 +862,24 @@ class WorldViewClass {
       );
     };
 
+    /**
+     * Перекрёсток — дорожная клетка с тремя или четырьмя дорожными соседями.
+     */
+    const isIntersectionAt = (x, z) => {
+      if (!isRoadAt(x, z)) {
+        return false;
+      }
+
+      let count = 0;
+
+      if (isRoadAt(x - 1, z)) count += 1;
+      if (isRoadAt(x + 1, z)) count += 1;
+      if (isRoadAt(x, z - 1)) count += 1;
+      if (isRoadAt(x, z + 1)) count += 1;
+
+      return count >= 3;
+    };
+
     for (let z = 0; z < MapGrid.height; z += 1) {
       for (let x = 0; x < MapGrid.width; x += 1) {
         const tile = MapGrid.getTile(x, z);
@@ -869,7 +891,10 @@ class WorldViewClass {
         const world = MapGrid.tileToWorld(x, z);
         const top = TILE_TOP[tile.base] || 0;
 
-        // Пунктир между полосами движения.
+        // ----------------------------------------------------
+        // Разметка дорожных клеток
+        // ----------------------------------------------------
+
         if (
           (tile.base === TILE_BASE.ROAD || tile.base === TILE_BASE.ROAD_BRIDGE) &&
           tile.overlay !== TILE_OVERLAY.CROSSWALK &&
@@ -883,6 +908,7 @@ class WorldViewClass {
           const neighbors =
             (left ? 1 : 0) + (right ? 1 : 0) + (up ? 1 : 0) + (down ? 1 : 0);
 
+          // Пунктир — только на обычных участках дороги.
           if (neighbors <= 2) {
             if (down && !up) {
               push("laneDash", world.x - 0.25, top + 0.021, world.z + 0.5);
@@ -893,7 +919,30 @@ class WorldViewClass {
               push("laneDash", world.x + 0.5, top + 0.021, world.z - 0.25, 1, 1, 1, Math.PI / 2);
               push("laneDash", world.x + 0.5, top + 0.021, world.z + 0.25, 1, 1, 1, Math.PI / 2);
             }
+
+            // Стоп-линии на подъезде к перекрёстку.
+            // Стоп-линия перпендикулярна направлению движения и стоит
+            // на половине клетки, обращённой к перекрёстку.
+
+            if (right && isIntersectionAt(x + 1, z)) {
+              push("stopLine", world.x + 0.36, top + 0.022, world.z);
+            }
+
+            if (left && isIntersectionAt(x - 1, z)) {
+              push("stopLine", world.x - 0.36, top + 0.022, world.z);
+            }
+
+            if (down && isIntersectionAt(x, z + 1)) {
+              push("stopLine", world.x, top + 0.022, world.z + 0.36, 1, 1, 1, Math.PI / 2);
+            }
+
+            if (up && isIntersectionAt(x, z - 1)) {
+              push("stopLine", world.x, top + 0.022, world.z - 0.36, 1, 1, 1, Math.PI / 2);
+            }
           }
+
+          // На самом перекрёстке (соседей 3 или 4) разметка не рисуется:
+          // ни пунктира, ни стоп-линий.
         }
 
         if (tile.overlay === TILE_OVERLAY.NONE) {
@@ -915,7 +964,6 @@ class WorldViewClass {
             break;
 
           case TILE_OVERLAY.DRIVEWAY:
-            // У проезда нет направления: разметка симметрична.
             push("roofPlate", world.x, top + 0.014, world.z, 0.94, 1, 0.94);
 
             push("laneDash", world.x, top + 0.05, world.z - 0.30, 1.6, 1, 1);
@@ -925,8 +973,6 @@ class WorldViewClass {
             break;
 
           case TILE_OVERLAY.CROSSWALK: {
-            // Ориентация берётся из карты: она выбрана автоматически
-            // при генерации мира и при строительстве.
             const axis = MapGrid.getCrosswalkAxis(x, z);
 
             for (let i = -1; i <= 1; i += 1) {

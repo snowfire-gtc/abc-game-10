@@ -23,7 +23,8 @@ export const BUILD_CATEGORY = Object.freeze({
   BUILDING: "building",
   TRANSPORT: "transport",
   ENVIRONMENT: "environment",
-  LANDSCAPE: "landscape"
+  LANDSCAPE: "landscape",
+  DEMOLISH: "demolish"
 });
 
 /**
@@ -88,7 +89,7 @@ function landscapeDef(id, fallback) {
 const SIDEWALK = buildingDef("sidewalk", { price: 4, size: [1, 1] });
 const ROAD = buildingDef("road", { price: 8, size: [1, 1] });
 const PED_BRIDGE = buildingDef("pedestrianBridge", { price: 50, size: [1, 1] });
-const ROAD_BRIDGE = buildingDef("roadBridge", { price: 50, size: [1, 1] });
+const ROAD_BRIDGE = buildingDef("roadBridge", { price: 50, size: [2, 1] });
 const CROSSWALK = buildingDef("crosswalk", { price: 20, size: [1, 1] });
 const TRAFFIC_LIGHT = buildingDef("trafficLight", { price: 40, size: [1, 1] });
 const STREET_LAMP = buildingDef("streetLamp", { price: 300, size: [1, 1] });
@@ -171,10 +172,11 @@ const BUILD_ITEMS = [
     label: "Дорожный мост",
     price: ROAD_BRIDGE.price,
     size: ROAD_BRIDGE.size,
-    kind: BUILD_KIND.TILE_BASE,
+    kind: BUILD_KIND.FOOTPRINT,
     base: TILE_BASE.ROAD_BRIDGE,
-    requiresWater: true,
-    description: "Строится через воду. Для наземного транспорта."
+    allowWater: true,
+    description:
+      "Участок 2×1, 50₮. Строится через воду и по суше. Для наземного транспорта."
   },
   {
     id: "crosswalk",
@@ -387,14 +389,15 @@ const BUILD_ITEMS = [
   },
 
   // ---------- Ландшафт ----------
-  {
+{
     id: "demolish",
-    category: BUILD_CATEGORY.LANDSCAPE,
+    category: BUILD_CATEGORY.DEMOLISH,
     label: "Снос",
     price: DEMOLISH.price,
     size: DEMOLISH.size,
     kind: BUILD_KIND.DEMOLISH,
-    description: "Удаляет объект или покрытие."
+    description:
+      "Удаляет объект или покрытие. Воду сносить нельзя — замените её травой."
   },
   {
     id: "grass",
@@ -404,7 +407,8 @@ const BUILD_ITEMS = [
     size: GRASS.size,
     kind: BUILD_KIND.TILE_BASE,
     base: TILE_BASE.GRASS,
-    description: "Обычная трава."
+    allowOnWater: true,
+    description: "Обычная трава. Может заменить воду."
   },
   {
     id: "water",
@@ -473,7 +477,8 @@ class BuildSystemClass {
       { id: BUILD_CATEGORY.BUILDING, label: "Здания", icon: "🏠" },
       { id: BUILD_CATEGORY.TRANSPORT, label: "Транспорт", icon: "🚌" },
       { id: BUILD_CATEGORY.ENVIRONMENT, label: "Окружение", icon: "🌳" },
-      { id: BUILD_CATEGORY.LANDSCAPE, label: "Ландшафт", icon: "⛰" }
+      { id: BUILD_CATEGORY.LANDSCAPE, label: "Ландшафт", icon: "⛰" },
+      { id: BUILD_CATEGORY.DEMOLISH, label: "Снос", icon: "⛏" }
     ];
   }
 
@@ -785,7 +790,7 @@ class BuildSystemClass {
         break;
 
       case BUILD_KIND.FOOTPRINT:
-        this._validateFootprintBase(x, z, footprint, errors);
+        this._validateFootprintBase(item, x, z, footprint, errors);
         break;
 
       case BUILD_KIND.BUILDING:
@@ -833,7 +838,12 @@ class BuildSystemClass {
       return;
     }
 
-    if (!item.requiresWater && tile.base === TILE_BASE.WATER) {
+    // Трава может заменить воду, остальные покрытия — нет.
+    if (
+      !item.requiresWater &&
+      tile.base === TILE_BASE.WATER &&
+      !item.allowOnWater
+    ) {
       errors.push("Нельзя строить на воде");
       return;
     }
@@ -978,10 +988,10 @@ class BuildSystemClass {
     return false;
   }
 
-  _validateFootprintBase(x, z, footprint, errors) {
+  _validateFootprintBase(item, x, z, footprint, errors) {
     if (
       !MapGrid.canPlaceFootprint(x, z, footprint.width, footprint.depth, {
-        allowWater: false
+        allowWater: Boolean(item && item.allowWater)
       })
     ) {
       errors.push("Недостаточно свободного места");
@@ -1199,6 +1209,11 @@ class BuildSystemClass {
 
     if (!tile) {
       errors.push("Нет клетки");
+      return;
+    }
+
+    if (tile.base === TILE_BASE.WATER) {
+      errors.push("Воду нельзя снести — замените её травой из категории «Ландшафт»");
       return;
     }
 
@@ -1468,6 +1483,10 @@ class BuildSystemClass {
     const tile = MapGrid.getTile(x, z);
 
     if (!tile) {
+      return false;
+    }
+
+    if (tile.base === TILE_BASE.WATER) {
       return false;
     }
 

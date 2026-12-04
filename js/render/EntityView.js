@@ -383,6 +383,21 @@ const LAUGH_SECONDS = 1.5;
 const DETAIL_DISTANCE = 64;
 
 // ============================================================
+// 1а. Движение автотранспорта
+// ============================================================
+
+/**
+ * Смещение транспорта к правому краю полосы.
+ */
+const LANE_OFFSET = 0.24;
+
+/**
+ * Скорости сглаживания движения и поворота транспорта.
+ */
+const VEHICLE_POS_SMOOTH = 9;
+const VEHICLE_TURN_SMOOTH = 6;
+
+// ============================================================
 // 2. Построение объёмной геометрии глифа
 // ============================================================
 
@@ -1552,6 +1567,8 @@ class EntityViewClass {
       bodyMaterial,
       facing: 0,
       wheelSpin: 0,
+      renderX: vehicle.worldX,
+      renderZ: vehicle.worldZ,
       lastX: vehicle.worldX,
       lastZ: vehicle.worldZ,
       scale: 1
@@ -1565,30 +1582,54 @@ class EntityViewClass {
       return;
     }
 
-    const isTram = vehicle.type === VEHICLE_TYPE.RIVER_TRAM;
+    if (!Number.isFinite(view.renderX)) {
+      view.renderX = vehicle.worldX;
+      view.renderZ = vehicle.worldZ;
+    }
 
-    view.group.position.set(vehicle.worldX, isTram ? -0.04 : 0.02, vehicle.worldZ);
+    const isTram = vehicle.type === VEHICLE_TYPE.RIVER_TRAM;
+    const baseY = isTram ? -0.04 : 0.02;
 
     const dx = vehicle.worldX - view.lastX;
     const dz = vehicle.worldZ - view.lastZ;
 
     const moved = Math.hypot(dx, dz);
 
+    // Плавный поворот: направление меняется постепенно,
+    // поэтому транспорт разворачивается только в точке изменения пути —
+    // на перекрёстке или в тупике, где маршрут меняет направление.
     if (moved > 0.0004) {
-      const target = Math.atan2(dx, dz);
+      const targetHeading = Math.atan2(dx, dz);
 
-      let diff = target - view.facing;
+      let diff = targetHeading - view.facing;
 
       while (diff > Math.PI) diff -= Math.PI * 2;
       while (diff < -Math.PI) diff += Math.PI * 2;
 
-      view.facing += diff * Math.min(1, delta * 5.5);
+      view.facing += diff * Math.min(1, delta * VEHICLE_TURN_SMOOTH);
     }
-
-    view.group.rotation.y = view.facing;
 
     view.lastX = vehicle.worldX;
     view.lastZ = vehicle.worldZ;
+
+    // Правая полоса: смещение вправо от направления движения.
+    // Вперёд при повороте `facing` указывает (sin, cos),
+    // правая сторона — (−cos, sin).
+    const laneX = -Math.cos(view.facing) * LANE_OFFSET;
+    const laneZ = Math.sin(view.facing) * LANE_OFFSET;
+
+    const targetX = vehicle.worldX + laneX;
+    const targetZ = vehicle.worldZ + laneZ;
+
+    // Плавное движение: позиция интерполируется к цели,
+    // поэтому автобус скользит, а не прыгает по клеткам.
+    const posK = 1 - Math.exp(-delta * VEHICLE_POS_SMOOTH);
+
+    view.renderX += (targetX - view.renderX) * posK;
+    view.renderZ += (targetZ - view.renderZ) * posK;
+
+    view.group.position.set(view.renderX, baseY, view.renderZ);
+    view.group.rotation.y = view.facing;
 
     if (view.wheels.length) {
       view.wheelSpin += moved * 9;
