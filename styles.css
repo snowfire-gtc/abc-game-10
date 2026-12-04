@@ -1144,3 +1144,24 @@ label {
     font-size: 36px;
   }
 }
+
+/* ============================================================ */
+/* Слой подсказок поверх всех панелей                            */
+/* ============================================================ */
+
+#tooltipRoot,
+.tooltip-root {
+  position: fixed !important;
+  inset: 0 !important;
+  z-index: 100000 !important;
+  pointer-events: none !important;
+  background: transparent !important;
+}
+
+#tooltipRoot .tooltip,
+.tooltip-root .tooltip,
+.tooltip {
+  position: absolute !important;
+  z-index: 100001 !important;
+  pointer-events: none;
+}

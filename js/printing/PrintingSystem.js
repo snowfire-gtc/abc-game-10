@@ -448,7 +448,7 @@ class PrintingSystemClass {
       }
 
       if (job.status === PRINT_JOB_STATE.ASSIGNING) {
-        this._processAssigningJob(job);
+        this._processAssigningJob(job, simDelta);
       } else if (job.status === PRINT_JOB_STATE.PRINTING) {
         this._processPrintingJob(job, simDelta);
       }
@@ -461,7 +461,22 @@ class PrintingSystemClass {
     );
   }
 
-  _processAssigningJob(job) {
+  /**
+   * Фаза назначения: буквы идут к своим станкам.
+   *
+   * Печать начинается ТОЛЬКО когда все буквы слова
+   * физически встали на свои отметки. Пока хотя бы одна
+   * буква в пути — задание остаётся в состоянии назначения.
+   */
+  _processAssigningJob(job, simDelta) {
+    if (!Number.isFinite(job.assignTimer)) {
+      job.assignTimer = 0;
+    }
+
+    job.assignTimer += simDelta || 0;
+
+    const ASSIGN_TIMEOUT_SECONDS = 45;
+
     let allArrived = true;
 
     for (const assignment of job.assignments) {
@@ -478,39 +493,50 @@ class PrintingSystemClass {
         return;
       }
 
-      if (!assignment.arrived) {
-        if (this._isLetterOnStation(letter, station)) {
-          assignment.arrived = true;
+      if (assignment.arrived) {
+        continue;
+      }
 
-          station.state = "occupied";
-          station.jobId = job.id;
-          station.letterId = letter.id;
+      if (this._isLetterOnStation(letter, station)) {
+        assignment.arrived = true;
 
-          letter.setState(LETTER_STATE.WORKING);
+        station.state = "occupied";
+        station.jobId = job.id;
+        station.letterId = letter.id;
 
-          EventBus.emit(EVENTS.TYPOGRAPHY.STATION_OCCUPIED, {
-            stationId: station.id,
-            letterId: letter.id,
-            jobId: job.id,
-            slotIndex: station.slotIndex
-          });
-        } else {
-          allArrived = false;
-        }
+        letter.setState(LETTER_STATE.WORKING);
+
+        EventBus.emit(EVENTS.TYPOGRAPHY.STATION_OCCUPIED, {
+          stationId: station.id,
+          letterId: letter.id,
+          jobId: job.id,
+          slotIndex: station.slotIndex
+        });
+      } else {
+        // Буква ещё не на месте: удерживаем её маршрут к станку.
+        this._ensureLetterPathToStation(letter, station);
+        allArrived = false;
       }
     }
 
+    // Хотя бы одна буква в пути — печать не начинается.
     if (!allArrived) {
+      if (job.assignTimer > ASSIGN_TIMEOUT_SECONDS) {
+        this._failJob(job, "lettersDidNotArrive");
+      }
+
       return;
     }
 
-    // Все буквы на местах — слово начинает печататься.
+    // Все буквы встали на свои места — слово начинает печататься.
     const moods = [];
 
     for (const assignment of job.assignments) {
       const letter = EntityManager.getEntity(assignment.letterId);
 
-      moods.push(letter && typeof letter.getMood === "function" ? letter.getMood() : 5);
+      moods.push(
+        letter && typeof letter.getMood === "function" ? letter.getMood() : 5
+      );
     }
 
     const averageMood = moods.length
@@ -686,8 +712,9 @@ class PrintingSystemClass {
 
     for (let i = 0; i < word.length; i += 1) {
       const char = word[i];
+      const station = stations[i];
 
-      const letter = letters.find((candidate) => {
+      const isAvailable = (candidate) => {
         if (!candidate || used.has(candidate.id)) {
           return false;
         }
@@ -705,7 +732,20 @@ class PrintingSystemClass {
         }
 
         return candidate.char === char;
-      });
+      };
+
+      // Сначала предпочитаем букву, которая уже стоит на этом станке:
+      // так подходящая буква не гоняется через всю карту зря.
+      let letter = letters.find(
+        (candidate) =>
+          isAvailable(candidate) &&
+          candidate.tileX === station.x &&
+          candidate.tileZ === station.z
+      );
+
+      if (!letter) {
+        letter = letters.find(isAvailable);
+      }
 
       if (!letter) {
         return null;
@@ -716,7 +756,7 @@ class PrintingSystemClass {
       assignments.push({
         char,
         letterId: letter.id,
-        stationId: stations[i].id,
+        stationId: station.id,
         arrived: false
       });
     }
@@ -750,6 +790,10 @@ class PrintingSystemClass {
       if (!letter || !station) {
         continue;
       }
+
+      // Неподходящая буква обязана покинуть станок:
+      // освобождаем место для назначенной буквы.
+      this._evictFromStation(station, letter.id);
 
       letter.printJobId = job.id;
       letter.workId = typography.id;
@@ -880,6 +924,63 @@ class PrintingSystemClass {
       letter.setPath(path);
     }
   }
+  
+  /**
+   * Высылает со станка всех посторонних букв.
+   *
+   * Буква считается посторонней, если она стоит на клетке станка
+   * или закреплена за ним (workSlotId), но не является назначенной
+   * на этот станок в текущем задании.
+   *
+   * @param {object} station
+   * @param {string} keepLetterId - id буквы, которую нужно оставить
+   */
+  _evictFromStation(station, keepLetterId) {
+    if (!station) {
+      return;
+    }
+
+    const letters = EntityManager.getEntitiesByCategory(ENTITY_CATEGORY.LETTER);
+
+    for (const letter of letters) {
+      if (!letter || letter.id === keepLetterId || letter.isStar) {
+        continue;
+      }
+
+      // Буква уже занята другим заданием — не трогаем.
+      if (letter.printJobId) {
+        continue;
+      }
+
+      const standsHere =
+        letter.tileX === station.x && letter.tileZ === station.z;
+
+      const assignedHere = letter.workSlotId === station.id;
+
+      if (!standsHere && !assignedHere) {
+        continue;
+      }
+
+      letter.workId = null;
+      letter.workSlotId = null;
+      letter.workTarget = null;
+      letter.printJobId = null;
+
+      letter.brainThinkCooldown = 0;
+
+      if (letter.state === LETTER_STATE.WORKING) {
+        letter.setState(LETTER_STATE.IDLE);
+      }
+
+      this._sendLetterAway(letter, station);
+
+      EventBus.emit(EVENTS.TYPOGRAPHY.STATION_FREED, {
+        stationId: station.id,
+        reason: "evicted",
+        letterId: letter.id
+      });
+    }
+  }
 
   _freeStation(stationId, jobId) {
     const station = this._getStation(stationId);
@@ -931,6 +1032,52 @@ class PrintingSystemClass {
     }
 
     return letter.tileX === station.x && letter.tileZ === station.z;
+  }
+  
+  /**
+   * Гарантирует, что буква действительно идёт к своему станку.
+   *
+   * Если путь пуст, закончился или ведёт не на тот станок,
+   * маршрут перестраивается. Это защищает фазу назначения
+   * от перехвата буквы другими целями городского ИИ.
+   */
+  _ensureLetterPathToStation(letter, station) {
+    if (!letter || !station) {
+      return;
+    }
+
+    const hasPath =
+      Array.isArray(letter.path) &&
+      Number.isInteger(letter.pathIndex) &&
+      letter.pathIndex < letter.path.length;
+
+    if (hasPath) {
+      const last = letter.path[letter.path.length - 1];
+
+      // Путь уже ведёт на нужный станок — не мешаем букве идти.
+      if (last && last.x === station.x && last.z === station.z) {
+        return;
+      }
+    }
+
+    const allowJaywalk =
+      typeof letter.hasTrait === "function" && letter.hasTrait("criminal");
+
+    const path = Pathfinding.findPedestrianPath(
+      { x: letter.tileX, z: letter.tileZ },
+      { x: station.x, z: station.z },
+      { allowJaywalk, allowSwim: false, goalSearchRadius: 2 }
+    );
+
+    if (path && path.length > 0) {
+      letter.setPath(path);
+    }
+
+    letter.workTarget = { x: station.x, z: station.z };
+
+    if (Number.isFinite(letter.brainThinkCooldown)) {
+      letter.brainThinkCooldown = Math.max(letter.brainThinkCooldown, 0.8);
+    }
   }
 
   getTypographyLevel() {

@@ -210,6 +210,22 @@ export const CONFIG = {
     rainChancePerDay: 0.25,
     stormChance: 0.02
   },
+  
+  // ==========================================================
+  // 5а. Птицы
+  // ==========================================================
+  
+  BIRDS: {
+    maxSmall: 6,
+    smallSpawnInterval: 7,
+    flockChance: 0.004,
+    flockSizeMin: 5,
+    flockSizeMax: 9,
+    duckInterval: 30,
+    duckChance: 0.4,
+    duckFlockSizeMin: 3,
+    duckFlockSizeMax: 6
+  },
 
   // ==========================================================
   // 6. Буквы: возраст, жизнь, смерть

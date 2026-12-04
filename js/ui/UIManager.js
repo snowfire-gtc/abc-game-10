@@ -1343,4 +1343,56 @@ class UIManagerClass {
  */
 export const UIManager = new UIManagerClass();
 
+// ============================================================
+// Гарантированный слой подсказок поверх всех панелей
+// ============================================================
+(function ensureTooltipLayer() {
+  if (typeof document === "undefined") {
+    return;
+  }
+
+  const setup = () => {
+    let root =
+      document.getElementById("tooltipRoot") ||
+      document.querySelector(".tooltip-root");
+
+    if (!root) {
+      root = document.createElement("div");
+      root.id = "tooltipRoot";
+      root.className = "tooltip-root";
+    }
+
+    // Выносим слой из #uiRoot прямо в body: там на него
+    // не влияют z-index и backdrop-filter панелей.
+    if (root.parentNode !== document.body) {
+      document.body.appendChild(root);
+    }
+
+    root.style.position = "fixed";
+    root.style.inset = "0";
+    root.style.zIndex = "100000";
+    root.style.pointerEvents = "none";
+
+    if (UIManager.containers) {
+      UIManager.containers.tooltipRoot = root;
+    }
+
+    // Если элемент подсказки уже создан в старом контейнере,
+    // переносим его в поднятый слой.
+    const stray = document.querySelector(".tooltip");
+
+    if (stray && stray.parentNode !== root) {
+      root.appendChild(stray);
+    }
+  };
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", setup);
+  } else {
+    setup();
+  }
+
+  EventBus.on(EVENTS.APP.READY, setup);
+})();
+
 export default UIManager;

@@ -43,6 +43,7 @@ import { EntityManager } from "./entities/EntityManager.js";
 import LetterSystem from "./letters/LetterSystem.js";
 import LetterBrain from "./letters/LetterBrain.js";
 import RabbitSystem from "./entities/RabbitSystem.js";
+import BirdSystem from "./entities/BirdSystem.js";
 import FamilySystem from "./families/FamilySystem.js";
 
 import EconomySystem from "./economy/EconomySystem.js";
@@ -510,6 +511,10 @@ function registerSimulationSystems() {
     priority: 700
   });
 
+  GameLoop.registerSystem("birds", BirdSystem, {
+    priority: 640
+  });
+  
   GameLoop.registerSystem("health", HealthSystem, {
     priority: 650
   });

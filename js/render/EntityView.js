@@ -20,6 +20,9 @@ import { LETTER_STATE, LETTER_LIFE_STAGE } from "../letters/Letter.js";
 import { VEHICLE_TYPE, VEHICLE_STATE } from "../transport/Vehicle.js";
 import UIManager from "../ui/UIManager.js";
 
+import BirdSystem from "../entities/BirdSystem.js";
+import { BIRD_KIND, BIRD_MODE } from "../entities/Bird.js";
+
 // ============================================================
 // 1. Объёмные глифы русского алфавита
 // ============================================================
@@ -537,6 +540,7 @@ class EntityViewClass {
     this.letterViews = new Map();
     this.vehicleViews = new Map();
     this.rabbitViews = new Map();
+	this.birdViews = new Map();
 
     this.glyphGeometries = new Map();
     this.usedHues = new Set();
@@ -574,11 +578,13 @@ class EntityViewClass {
     this.groups.letters = new T3.Group();
     this.groups.vehicles = new T3.Group();
     this.groups.rabbits = new T3.Group();
+    this.groups.birds = new T3.Group();
     this.groups.overlay = new T3.Group();
 
     this.scene.add(this.groups.letters);
     this.scene.add(this.groups.vehicles);
     this.scene.add(this.groups.rabbits);
+    this.scene.add(this.groups.birds);
     this.scene.add(this.groups.overlay);
 
     this._createSharedResources();
@@ -708,6 +714,18 @@ class EntityViewClass {
     this._materials.rabbitEar = new T3.MeshStandardMaterial({
       color: 0xe6c3c3,
       roughness: 0.8
+    });
+    
+    // Птицы.
+    this._geometries.birdBody = new T3.SphereGeometry(0.09, 10, 8);
+    this._geometries.birdHead = new T3.SphereGeometry(0.055, 8, 6);
+    this._geometries.birdWing = new T3.BoxGeometry(0.20, 0.015, 0.09);
+    this._geometries.birdTail = new T3.ConeGeometry(0.04, 0.12, 6);
+    this._geometries.birdBill = new T3.ConeGeometry(0.03, 0.09, 6);
+
+    this._materials.birdBill = new T3.MeshStandardMaterial({
+      color: 0xe8a030,
+      roughness: 0.6
     });
   }
 
@@ -1804,6 +1822,7 @@ class EntityViewClass {
     this._syncLetters(delta);
     this._syncVehicles(delta);
     this._syncRabbits(delta);
+	this._syncBirds(delta);
     this._updateHighlight();
   }
 
@@ -1969,6 +1988,10 @@ class EntityViewClass {
     for (const id of [...this.rabbitViews.keys()]) {
       this._removeView(id);
     }
+    
+    for (const id of [...this.birdViews.keys()]) {
+      this._removeBirdView(id);
+    }
 
     this.usedHues.clear();
     this._cellLayout.clear();
@@ -1983,6 +2006,161 @@ class EntityViewClass {
       this.rabbitViews.get(id);
 
     return view ? view.group : null;
+  }
+  
+  // ==========================================================
+  // Птицы
+  // ==========================================================
+
+  _syncBirds(delta) {
+    const birds = BirdSystem.getBirds();
+    const alive = new Set();
+
+    for (const bird of birds) {
+      if (!bird.active) {
+        continue;
+      }
+
+      alive.add(bird.id);
+
+      let view = this.birdViews.get(bird.id);
+
+      if (!view) {
+        view = this._createBirdView(bird);
+        this.birdViews.set(bird.id, view);
+      }
+
+      this._updateBirdView(view, bird, delta);
+    }
+
+    for (const id of [...this.birdViews.keys()]) {
+      if (!alive.has(id)) {
+        this._removeBirdView(id);
+      }
+    }
+  }
+
+  _createBirdView(bird) {
+    const T3 = this.THREE;
+
+    const isDuck = bird.kind === BIRD_KIND.DUCK;
+
+    const group = new T3.Group();
+
+    const bodyColor = isDuck
+      ? 0x8a5a2b
+      : new T3.Color().setHSL(Math.random(), 0.25, 0.55);
+
+    const bodyMat = new T3.MeshStandardMaterial({
+      color: bodyColor,
+      roughness: 0.8
+    });
+
+    const headMat = isDuck
+      ? new T3.MeshStandardMaterial({ color: 0x2f6b3a, roughness: 0.7 })
+      : bodyMat;
+
+    const body = new T3.Mesh(this._geometries.birdBody, bodyMat);
+    body.scale.set(isDuck ? 1.5 : 1, isDuck ? 1.0 : 0.9, isDuck ? 1.7 : 1.4);
+    body.castShadow = true;
+
+    group.add(body);
+
+    const head = new T3.Mesh(this._geometries.birdHead, headMat);
+    head.position.set(0, isDuck ? 0.06 : 0.07, isDuck ? 0.17 : 0.13);
+
+    group.add(head);
+
+    if (isDuck) {
+      const bill = new T3.Mesh(this._geometries.birdBill, this._materials.birdBill);
+      bill.position.set(0, 0.05, 0.26);
+      bill.rotation.x = Math.PI / 2;
+
+      group.add(bill);
+    }
+
+    const tail = new T3.Mesh(this._geometries.birdTail, bodyMat);
+    tail.position.set(0, 0.03, isDuck ? -0.22 : -0.16);
+    tail.rotation.x = -Math.PI / 2;
+
+    group.add(tail);
+
+    const leftPivot = new T3.Group();
+    leftPivot.position.set(-0.05, 0.05, 0);
+
+    const leftWing = new T3.Mesh(this._geometries.birdWing, bodyMat);
+    leftWing.position.set(-0.11, 0, 0);
+
+    leftPivot.add(leftWing);
+    group.add(leftPivot);
+
+    const rightPivot = new T3.Group();
+    rightPivot.position.set(0.05, 0.05, 0);
+
+    const rightWing = new T3.Mesh(this._geometries.birdWing, bodyMat);
+    rightWing.position.set(0.11, 0, 0);
+
+    rightPivot.add(rightWing);
+    group.add(rightPivot);
+
+    this.groups.birds.add(group);
+
+    return {
+      group,
+      leftPivot,
+      rightPivot,
+      materials: headMat === bodyMat ? [bodyMat] : [bodyMat, headMat]
+    };
+  }
+
+  _updateBirdView(view, bird, delta) {
+    view.group.visible = bird.active;
+
+    if (!bird.active) {
+      return;
+    }
+
+    let y = bird.altitude;
+
+    if (bird.mode === BIRD_MODE.PERCH && bird.hopT > 0) {
+      y += Math.sin(bird.hopT * Math.PI) * 0.16;
+    }
+
+    if (bird.mode === BIRD_MODE.SWIM) {
+      y += Math.sin(this._time * 2.2 + bird.worldX * 1.7) * 0.03;
+    }
+
+    view.group.position.set(bird.worldX, y, bird.worldZ);
+    view.group.rotation.y = bird.heading;
+
+    const flying =
+      bird.mode === BIRD_MODE.FLY ||
+      bird.mode === BIRD_MODE.TAKEOFF ||
+      bird.mode === BIRD_MODE.DEPART;
+
+    const amp = flying ? 0.95 : 0.18;
+    const flap = Math.sin(bird.wingPhase) * amp;
+
+    view.leftPivot.rotation.z = flap;
+    view.rightPivot.rotation.z = -flap;
+
+    view.group.rotation.x = flying ? -0.12 : 0;
+  }
+
+  _removeBirdView(id) {
+    const view = this.birdViews.get(id);
+
+    if (!view) {
+      return;
+    }
+
+    this.groups.birds.remove(view.group);
+
+    for (const material of view.materials) {
+      material.dispose();
+    }
+
+    this.birdViews.delete(id);
   }
 }
 

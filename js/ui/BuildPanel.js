@@ -1,13 +1,14 @@
 // ============================================================
 // БУКВОГРАД
-// Модуль 34: панель строительства
+// Панель строительства
 // Файл: js/ui/BuildPanel.js
 // ============================================================
 
 import CONFIG from "../config.js";
 import { EventBus } from "../core/EventBus.js";
 import { EVENTS } from "../core/EventNames.js";
-import { INPUT_EVENTS } from "../core/InputManager.js";
+
+import BuildSystem, { BUILD_CATEGORY } from "../buildings/BuildSystem.js";
 
 import UIManager, {
   createElement,
@@ -15,62 +16,23 @@ import UIManager, {
   UI_PANEL
 } from "./UIManager.js";
 
-import BuildSystem from "../buildings/BuildSystem.js";
-import EconomySystem from "../economy/EconomySystem.js";
-
-/**
- * BuildPanel — панель строительства.
- *
- * Слева расположена вертикальная полоса категорий,
- * справа от неё — панель пунктов выбранной категории.
- */
 class BuildPanelClass {
   constructor() {
-    /**
-     * Флаг инициализации.
-     *
-     * @type {boolean}
-     */
     this.initialized = false;
 
-    /**
-     * Выбранная категория.
-     *
-     * @type {string|null}
-     */
-    this.selectedCategoryId = null;
+    this.category = BUILD_CATEGORY.ROAD;
 
-    /**
-     * Кнопки категорий.
-     *
-     * @type {Map<string, HTMLElement>}
-     */
-    this.categoryButtons = new Map();
-
-    /**
-     * Кнопки пунктов строительства.
-     *
-     * @type {Map<string, object>}
-     */
-    this.itemEntries = new Map();
-
-    /**
-     * Ссылки на элементы панели.
-     *
-     * @type {object}
-     */
     this.elements = {};
+    this.categoryButtons = new Map();
+    this.itemButtons = new Map();
+
+    this._itemsSignature = "";
   }
 
   // ==========================================================
   // Инициализация
   // ==========================================================
 
-  /**
-   * Инициализация панели строительства.
-   *
-   * @returns {boolean}
-   */
   init() {
     if (this.initialized) {
       return true;
@@ -85,539 +47,275 @@ class BuildPanelClass {
       return false;
     }
 
-    this._build(container);
+    this.container = container;
+
+    this._build();
     this._bindEvents();
 
     UIManager.registerPanel(UI_PANEL.BUILD, {
-      element: container,
+      container: CONFIG.UI_IDS.buildPanel,
       open: true,
       render: () => this.render()
     });
 
     this.initialized = true;
 
-    this.render();
+    this.selectCategory(this.category);
 
     return true;
   }
 
-  /**
-   * Подписка на события.
-   *
-   * @private
-   */
   _bindEvents() {
-    // Пробел — поворот здания при постройке.
-    EventBus.on(INPUT_EVENTS.ROTATE_BUILDING_REQUESTED, () => {
-      if (!BuildSystem.active) {
-        return;
-      }
-
-      BuildSystem.rotate();
-      this.render();
-    });
-
-    // ESC — выход из режима строительства.
-    EventBus.on(INPUT_EVENTS.EXIT_BUILD_MODE_REQUESTED, () => {
-      if (UIManager.isModalOpen()) {
-        return;
-      }
-
-      if (BuildSystem.active) {
-        BuildSystem.exitBuildMode();
-      }
-
-      this.selectedCategoryId = null;
-      this._rebuildItems();
-      this.render();
-    });
-
-    EventBus.on(EVENTS.BUILD.MODE_ENTERED, (payload) => {
-      if (payload && payload.category) {
-        this.selectedCategoryId = payload.category;
-        this._rebuildItems();
-      }
-
-      this.render();
-    });
-
-    EventBus.on(EVENTS.BUILD.MODE_EXITED, () => {
-      this.render();
-    });
-
-    EventBus.on(EVENTS.BUILD.BUILDING_ROTATED, () => {
-      this.render();
-    });
-
-    EventBus.on(EVENTS.BUILD.GHOST_UPDATED, () => {
+    const refresh = () => {
+      this._itemsSignature = "";
       UIManager.markDirty(UI_PANEL.BUILD);
-    });
+    };
 
-    EventBus.on(EVENTS.BUILD.ENTRANCE_WARNING, (payload) => {
-      if (!payload || !Array.isArray(payload.warnings)) {
-        return;
-      }
-
-      for (const warning of payload.warnings) {
-        UIManager.notify(warning, "warning", 5);
-      }
-    });
-
-    EventBus.on(EVENTS.BUILD.OBJECT_FAILED, (payload) => {
-      const message =
-        payload && Array.isArray(payload.errors) && payload.errors.length
-          ? payload.errors[0]
-          : "Нельзя построить в этом месте";
-
-      UIManager.notify(message, "danger", 3);
-    });
-
-    EventBus.on(EVENTS.ECONOMY.TOKENS_CHANGED, () => {
-      UIManager.markDirty(UI_PANEL.BUILD);
-    });
+    EventBus.on(EVENTS.BUILD.MODE_ENTERED, refresh);
+    EventBus.on(EVENTS.BUILD.MODE_EXITED, refresh);
+    EventBus.on(EVENTS.BUILD.ITEM_SELECTED, refresh);
+    EventBus.on(EVENTS.BUILD.BUILDING_ROTATED, refresh);
+    EventBus.on(EVENTS.ECONOMY.TOKENS_CHANGED, refresh);
   }
 
   // ==========================================================
-  // Построение панели
+  // Построение
   // ==========================================================
 
-  /**
-   * Построить структуру панели.
-   *
-   * @private
-   * @param {HTMLElement} container
-   */
-  _build(container) {
-    clearElement(container);
+  _build() {
+    clearElement(this.container);
 
-    this.elements.title = createElement("span", {
-      className: "build-header",
-      text: "Строительство"
+    const title = createElement("div", {
+      className: "info-title",
+      text: "🏗 Строительство"
     });
 
-    this.elements.hint = createElement("span", {
-      className: "muted small",
-      text: "Выберите категорию"
-    });
-
-    const header = createElement(
-      "div",
-      {
-        className: "row",
-        style: { justifyContent: "space-between", width: "100%" }
-      },
-      [this.elements.title, this.elements.hint]
-    );
-
-    // Полоса категорий.
-    this.elements.categories = createElement("div", {
-      className: "build-categories"
+    this.elements.categoryRow = createElement("div", {
+      className: "row",
+      style: { flexWrap: "wrap", gap: "6px" }
     });
 
     this.categoryButtons.clear();
 
     for (const category of BuildSystem.getCategories()) {
-      const button = createElement(
-        "button",
-        {
-          className: "build-category-btn",
-          title: category.label,
-          onClick: () => this._onCategoryClick(category.id)
-        },
-        [
-          createElement("span", { className: "cat-icon", text: category.icon }),
-          createElement("span", { text: category.label })
-        ]
-      );
+      const button = UIManager.createButton({
+        icon: category.icon,
+        iconOnly: true,
+        small: true,
+        title: category.label,
+        onClick: () => this._onCategoryClick(category.id)
+      });
 
-      button.type = "button";
+      UIManager.attachTooltip(button, category.label);
 
       this.categoryButtons.set(category.id, button);
-      this.elements.categories.appendChild(button);
+      this.elements.categoryRow.appendChild(button);
     }
 
-    // Панель пунктов категории.
-    this.elements.items = createElement("div", { className: "build-items" });
-
-    const body = createElement("div", { className: "build-body" }, [
-      this.elements.categories,
-      this.elements.items
-    ]);
-
-    // Управление уровнем типографии.
-    this.elements.typographyLevelLabel = createElement("span", {
-      className: "small",
-      text: "Ур. 1"
+    this.elements.typoRow = createElement("div", {
+      className: "row",
+      style: { gap: "6px" }
     });
 
-    const typographyRow = createElement(
-      "div",
-      {
-        className: "row",
-        style: { justifyContent: "space-between", width: "100%" }
-      },
-      [
-        createElement("span", { className: "small muted", text: "Типография" }),
-        createElement("div", { className: "row" }, [
-          UIManager.createButton({
-            label: "−",
-            small: true,
-            iconOnly: true,
-            title: "Понизить уровень",
-            onClick: () => this._changeTypographyLevel(-1)
-          }),
-          this.elements.typographyLevelLabel,
-          UIManager.createButton({
-            label: "+",
-            small: true,
-            iconOnly: true,
-            title: "Повысить уровень",
-            onClick: () => this._changeTypographyLevel(1)
-          })
-        ])
-      ]
-    );
+    this.elements.itemList = createElement("div", {
+      className: "col",
+      style: { gap: "6px" }
+    });
 
-    this.elements.typographyRow = typographyRow;
-    typographyRow.hidden = true;
-
-    // Строка состояния.
-    this.elements.status = createElement("div", {
-      className: "small",
+    this.elements.hint = createElement("div", {
+      className: "muted small",
       text: ""
     });
 
-    this.elements.rotation = createElement("div", {
-      className: "small muted",
-      text: ""
-    });
-
-    container.appendChild(header);
-    container.appendChild(body);
-    container.appendChild(typographyRow);
-    container.appendChild(this.elements.rotation);
-    container.appendChild(this.elements.status);
-
-    this._rebuildItems();
-  }
-
-  /**
-   * Перестроить список пунктов выбранной категории.
-   *
-   * @private
-   */
-  _rebuildItems() {
-    if (!this.elements.items) {
-      return;
-    }
-
-    clearElement(this.elements.items);
-    this.itemEntries.clear();
-
-    if (!this.selectedCategoryId) {
-      this.elements.items.appendChild(
-        createElement("div", {
-          className: "muted small",
-          text: "Выберите категорию слева, чтобы увидеть доступные объекты."
-        })
-      );
-
-      return;
-    }
-
-    const items = BuildSystem.getItemsByCategory(this.selectedCategoryId);
-
-    for (const item of items) {
-      const nameNode = createElement("div", {
-        className: "build-item-name",
-        text: item.label
-      });
-
-      const priceNode = createElement("span", { text: "" });
-      const sizeNode = createElement("span", { text: "" });
-
-      const meta = createElement("div", { className: "build-item-meta" }, [
-        priceNode,
-        sizeNode
-      ]);
-
-      const desc = createElement("div", {
-        className: "build-item-desc",
-        text: item.description || ""
-      });
-
-      const node = createElement(
-        "div",
-        {
-          className: "build-item",
-          onClick: () => this._onItemClick(item.id)
-        },
-        [nameNode, meta, desc]
-      );
-
-      UIManager.attachTooltip(node, item.description || item.label);
-
-      this.itemEntries.set(item.id, {
-        item,
-        node,
-        priceNode,
-        sizeNode
-      });
-
-      this.elements.items.appendChild(node);
-    }
+    this.container.appendChild(title);
+    this.container.appendChild(this.elements.categoryRow);
+    this.container.appendChild(UIManager.createDivider());
+    this.container.appendChild(this.elements.typoRow);
+    this.container.appendChild(this.elements.itemList);
+    this.container.appendChild(this.elements.hint);
   }
 
   // ==========================================================
-  // Обработчики
+  // Категории
   // ==========================================================
 
   /**
-   * Щелчок по категории.
+   * Клик по пиктограмме категории.
    *
-   * Повторный щелчок по выбранной категории
-   * выходит из режима строительства.
-   *
-   * @private
-   * @param {string} categoryId
+   * «Снос» не открывает список: одно нажатие сразу
+   * включает или выключает режим сноса.
    */
   _onCategoryClick(categoryId) {
-    if (this.selectedCategoryId === categoryId) {
-      this.selectedCategoryId = null;
+    if (categoryId === BUILD_CATEGORY.DEMOLISH) {
+      BuildSystem.toggleBuildMode("demolish");
 
-      if (BuildSystem.active) {
-        BuildSystem.exitBuildMode();
-      }
-
-      this._rebuildItems();
-      this.render();
+      this._itemsSignature = "";
+      UIManager.markDirty(UI_PANEL.BUILD);
 
       return;
     }
 
-    this.selectedCategoryId = categoryId;
+    // Переключение на другую категорию гасит режим сноса.
+    if (
+      BuildSystem.active &&
+      BuildSystem.currentItem &&
+      BuildSystem.currentItem.id === "demolish"
+    ) {
+      BuildSystem.exitBuildMode();
+    }
 
-    this._rebuildItems();
-    this.render();
+    this.selectCategory(categoryId);
   }
 
-  /**
-   * Щелчок по пункту строительства.
-   *
-   * @private
-   * @param {string} itemId
-   */
-  _onItemClick(itemId) {
-    const item = BuildSystem.getItem(itemId);
+  selectCategory(categoryId) {
+    this.category = categoryId;
 
-    if (!item) {
-      return;
-    }
-
-    const price = BuildSystem.getItemPrice(item);
-
-    if (!EconomySystem.canPlayerAfford(price)) {
-      UIManager.notify(
-        `Недостаточно токенов: нужно ${UIManager.formatTokens(price)}₮`,
-        "warning",
-        3
-      );
-
-      return;
-    }
-
-    BuildSystem.toggleBuildMode(itemId);
-
-    this.render();
-  }
-
-  /**
-   * Изменить уровень типографии.
-   *
-   * @private
-   * @param {number} delta
-   */
-  _changeTypographyLevel(delta) {
-    const maxLevel = CONFIG.BUILDINGS.typography.maxLevel;
-
-    const next = Math.max(
-      1,
-      Math.min(maxLevel, BuildSystem.typographyLevel + delta)
-    );
-
-    BuildSystem.setTypographyLevel(next);
+    this._itemsSignature = "";
 
     this.render();
   }
 
   // ==========================================================
-  // Обновление
+  // Отрисовка
   // ==========================================================
 
-  /**
-   * Обновить состояние панели.
-   */
   render() {
     if (!this.initialized) {
       return;
     }
 
-    const activeItem = BuildSystem.currentItem;
-    const buildActive = BuildSystem.active;
-
-    // Подсветка категорий.
-    for (const [categoryId, button] of this.categoryButtons.entries()) {
-      UIManager.setActive(button, categoryId === this.selectedCategoryId);
-    }
-
-    // Подсказка в заголовке.
-    if (buildActive && activeItem) {
-      this.elements.hint.textContent = "ESC — выход, пробел — поворот";
-    } else if (this.selectedCategoryId) {
-      this.elements.hint.textContent = "Выберите объект";
-    } else {
-      this.elements.hint.textContent = "Выберите категорию";
-    }
-
-    // Пункты категории.
-    for (const entry of this.itemEntries.values()) {
-      const price = BuildSystem.getItemPrice(entry.item);
-      const footprint = this._getItemFootprintSafe(entry.item);
-
-      entry.priceNode.textContent = `${UIManager.formatTokens(price)}₮`;
-      entry.sizeNode.textContent = `${footprint.width}×${footprint.depth}`;
-
-      const affordable = EconomySystem.canPlayerAfford(price);
-
-      entry.node.style.opacity = affordable ? "1" : "0.45";
-
-      const isActive =
-        buildActive && activeItem && activeItem.id === entry.item.id;
-
-      UIManager.setActive(entry.node, isActive);
-    }
-
-    // Управление уровнем типографии.
-    const showTypography =
-      this.selectedCategoryId === "building";
-
-    this.elements.typographyRow.hidden = !showTypography;
-
-    if (showTypography) {
-      const level = BuildSystem.typographyLevel;
-      const size = BuildSystem.getItemFootprint({
-        id: "typography",
-        buildingType: "typography",
-        dynamicSize: true,
-        size: [3, 2]
-      });
-
-      this.elements.typographyLevelLabel.textContent =
-        `Ур. ${level} · ${size.width}×${size.depth}`;
-    }
-
-    // Поворот.
-    if (buildActive) {
-      this.elements.rotation.textContent =
-        `Поворот: ${BuildSystem.rotation}°`;
-    } else {
-      this.elements.rotation.textContent = "";
-    }
-
-    this._renderStatus();
-  }
-
-  /**
-   * Обновить строку состояния.
-   *
-   * @private
-   */
-  _renderStatus() {
-    const statusNode = this.elements.status;
-
-    if (!BuildSystem.active || !BuildSystem.currentItem) {
-      statusNode.textContent = "";
-      statusNode.style.color = "";
-      return;
-    }
-
-    const ghost = BuildSystem.lastGhost;
-
-    if (!ghost) {
-      statusNode.textContent = "Наведите курсор на карту";
-      statusNode.style.color = CONFIG.COLORS.muted;
-      return;
-    }
-
-    if (!ghost.canAfford) {
-      statusNode.textContent =
-        `Недостаточно токенов: ${UIManager.formatTokens(ghost.price)}₮`;
-      statusNode.style.color = CONFIG.COLORS.danger;
-      return;
-    }
-
-    if (!ghost.valid) {
-      statusNode.textContent = ghost.errors.length
-        ? ghost.errors[0]
-        : "Нельзя построить в этом месте";
-
-      statusNode.style.color = CONFIG.COLORS.danger;
-      return;
-    }
-
-    if (ghost.warnings.length > 0) {
-      statusNode.textContent = ghost.warnings[0];
-      statusNode.style.color = CONFIG.COLORS.warning;
-      return;
-    }
-
-    statusNode.textContent =
-      `Можно строить · ${UIManager.formatTokens(ghost.price)}₮`;
-
-    statusNode.style.color = CONFIG.COLORS.success;
-  }
-
-  /**
-   * Безопасно получить размер пункта.
-   *
-   * @private
-   * @param {object} item
-   * @returns {{width:number, depth:number}}
-   */
-  _getItemFootprintSafe(item) {
-    // Для пунктов вне текущего режима строительства
-    // размер считаем без поворота.
-    if (
+    const inDemolish =
+      BuildSystem.active &&
       BuildSystem.currentItem &&
-      BuildSystem.currentItem.id === item.id
-    ) {
-      return BuildSystem.getItemFootprint(item);
+      BuildSystem.currentItem.id === "demolish";
+
+    // Активные пиктограммы категорий.
+    for (const [id, button] of this.categoryButtons.entries()) {
+      if (id === BUILD_CATEGORY.DEMOLISH) {
+        UIManager.setActive(button, inDemolish);
+      } else {
+        UIManager.setActive(button, id === this.category && !inDemolish);
+      }
     }
 
-    if (item.dynamicSize && item.buildingType === "typography") {
-      const previousRotation = BuildSystem.rotation;
+    this._renderTypographyRow();
+    this._renderItems(inDemolish);
+  }
 
-      BuildSystem.rotation = 0;
-      const footprint = BuildSystem.getItemFootprint(item);
-      BuildSystem.rotation = previousRotation;
+  _renderTypographyRow() {
+    clearElement(this.elements.typoRow);
 
-      return footprint;
+    if (this.category !== BUILD_CATEGORY.BUILDING) {
+      return;
     }
 
-    if (Array.isArray(item.size)) {
-      return {
-        width: item.size[0],
-        depth: item.size[1]
-      };
+    const level = BuildSystem.typographyLevel;
+    const maxLevel =
+      (CONFIG.BUILDINGS.typography && CONFIG.BUILDINGS.typography.maxLevel) || 9;
+
+    const item = BuildSystem.getItem("typography");
+    const price = item ? BuildSystem.getItemPrice(item) : 0;
+
+    this.elements.typoRow.appendChild(
+      UIManager.createButton({
+        label: "−",
+        iconOnly: true,
+        small: true,
+        disabled: level <= 1,
+        onClick: () => {
+          BuildSystem.setTypographyLevel(level - 1);
+          this._itemsSignature = "";
+          UIManager.markDirty(UI_PANEL.BUILD);
+        }
+      })
+    );
+
+    this.elements.typoRow.appendChild(
+      createElement("span", {
+        className: "small",
+        text: `Типография ур. ${level} · ${UIManager.formatTokens(price)}₮`
+      })
+    );
+
+    this.elements.typoRow.appendChild(
+      UIManager.createButton({
+        label: "+",
+        iconOnly: true,
+        small: true,
+        disabled: level >= maxLevel,
+        onClick: () => {
+          BuildSystem.setTypographyLevel(level + 1);
+          this._itemsSignature = "";
+          UIManager.markDirty(UI_PANEL.BUILD);
+        }
+      })
+    );
+  }
+
+  _renderItems(inDemolish) {
+    const signature = `${this.category}|${BuildSystem.typographyLevel}|${inDemolish}`;
+
+    if (signature !== this._itemsSignature) {
+      this._itemsSignature = signature;
+
+      clearElement(this.elements.itemList);
+      this.itemButtons.clear();
+
+      if (inDemolish) {
+        this.elements.itemList.appendChild(
+          createElement("div", {
+            className: "muted small",
+            text:
+              "Режим сноса активен. Нажмите на объект или покрытие на карте, " +
+              "чтобы удалить его. ESC или повторное нажатие ⛏ — выход."
+          })
+        );
+      } else {
+        const items = BuildSystem.getItemsByCategory(this.category);
+
+        for (const item of items) {
+          const footprint = BuildSystem.getItemFootprint(item);
+          const price = BuildSystem.getItemPrice(item);
+
+          const button = UIManager.createButton({
+            label: item.label,
+            small: true,
+            onClick: () => {
+              BuildSystem.toggleBuildMode(item.id);
+              this._itemsSignature = "";
+              UIManager.markDirty(UI_PANEL.BUILD);
+            }
+          });
+
+          UIManager.attachTooltip(
+            button,
+            `${item.description} Размер ${footprint.width}×${footprint.depth}, цена ${price}₮.`
+          );
+
+          button.appendChild(
+            UIManager.createBadge(`${UIManager.formatTokens(price)}₮`)
+          );
+
+          this.itemButtons.set(item.id, button);
+          this.elements.itemList.appendChild(button);
+        }
+      }
     }
 
-    return { width: 1, depth: 1 };
+    // Подсветка активного предмета.
+    const activeId =
+      BuildSystem.active && BuildSystem.currentItem ? BuildSystem.currentItem.id : null;
+
+    for (const [id, button] of this.itemButtons.entries()) {
+      UIManager.setActive(button, id === activeId);
+    }
+
+    this.elements.hint.textContent = inDemolish
+      ? ""
+      : "Пробел — поворот, ESC — выход из режима.";
   }
 }
 
-/**
- * Единый экземпляр панели строительства.
- */
 export const BuildPanel = new BuildPanelClass();
 
 export default BuildPanel;

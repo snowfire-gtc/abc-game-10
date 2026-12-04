@@ -814,6 +814,8 @@ class WorldViewClass {
     }
 
     this._fountains = [];
+    this._stationTiles = [];
+    this._lightTiles = [];
 
     const push = (
       id,
@@ -829,13 +831,13 @@ class WorldViewClass {
       const mesh = this.propMeshes.get(id);
 
       if (!mesh) {
-        return;
+        return -1;
       }
 
       const index = counters.get(id);
 
       if (index >= MAX_PROPS) {
-        return;
+        return -1;
       }
 
       this._dummy.position.set(x, y, z);
@@ -851,6 +853,8 @@ class WorldViewClass {
       }
 
       counters.set(id, index + 1);
+
+      return index;
     };
 
     const isRoadAt = (x, z) => {
@@ -862,22 +866,90 @@ class WorldViewClass {
       );
     };
 
+    const roadNeighborCount = (x, z) =>
+      (isRoadAt(x - 1, z) ? 1 : 0) +
+      (isRoadAt(x + 1, z) ? 1 : 0) +
+      (isRoadAt(x, z - 1) ? 1 : 0) +
+      (isRoadAt(x, z + 1) ? 1 : 0);
+
     /**
-     * Перекрёсток — дорожная клетка с тремя или четырьмя дорожными соседями.
+     * Перекрёсток — это блок 2×2 дорожных клеток, у которого
+     * каждая клетка имеет не менее 3 соседей (блок сплошной)
+     * и хотя бы одна имеет 4 (подходит перпендикулярный рукав).
+     *
+     * Прямой участок (все клетки по 3 соседа) и Г-поворот
+     * (есть клетка с 2 соседями) перекрёстком не считаются.
      */
+    const isJunctionBlockAt = (x, z) => {
+      if (
+        !isRoadAt(x, z) ||
+        !isRoadAt(x + 1, z) ||
+        !isRoadAt(x, z + 1) ||
+        !isRoadAt(x + 1, z + 1)
+      ) {
+        return false;
+      }
+
+      const a = roadNeighborCount(x, z);
+      const b = roadNeighborCount(x + 1, z);
+      const c = roadNeighborCount(x, z + 1);
+      const d = roadNeighborCount(x + 1, z + 1);
+
+      const min = Math.min(a, b, c, d);
+      const max = Math.max(a, b, c, d);
+
+      return min >= 3 && max >= 4;
+    };
+
     const isIntersectionAt = (x, z) => {
       if (!isRoadAt(x, z)) {
         return false;
       }
 
-      let count = 0;
+      return (
+        isJunctionBlockAt(x - 1, z - 1) ||
+        isJunctionBlockAt(x, z - 1) ||
+        isJunctionBlockAt(x - 1, z) ||
+        isJunctionBlockAt(x, z)
+      );
+    };
 
-      if (isRoadAt(x - 1, z)) count += 1;
-      if (isRoadAt(x + 1, z)) count += 1;
-      if (isRoadAt(x, z - 1)) count += 1;
-      if (isRoadAt(x, z + 1)) count += 1;
+    const runAlongX = (px, pz) => {
+      let n = 1;
+      let i = 1;
 
-      return count >= 3;
+      while (i <= 12 && isRoadAt(px - i, pz)) {
+        n += 1;
+        i += 1;
+      }
+
+      i = 1;
+
+      while (i <= 12 && isRoadAt(px + i, pz)) {
+        n += 1;
+        i += 1;
+      }
+
+      return n;
+    };
+
+    const runAlongZ = (px, pz) => {
+      let n = 1;
+      let i = 1;
+
+      while (i <= 12 && isRoadAt(px, pz - i)) {
+        n += 1;
+        i += 1;
+      }
+
+      i = 1;
+
+      while (i <= 12 && isRoadAt(px, pz + i)) {
+        n += 1;
+        i += 1;
+      }
+
+      return n;
     };
 
     for (let z = 0; z < MapGrid.height; z += 1) {
@@ -908,21 +980,35 @@ class WorldViewClass {
           const neighbors =
             (left ? 1 : 0) + (right ? 1 : 0) + (up ? 1 : 0) + (down ? 1 : 0);
 
-          // Пунктир — только на обычных участках дороги.
-          if (neighbors <= 2) {
-            if (down && !up) {
+          // Перекрёстки (4 соседа) остаются без разметки.
+          if (neighbors <= 3 && !isIntersectionAt(x, z)) {
+            const horizCand = down && !up && (left || right);
+            const vertCand = right && !left && (up || down);
+
+            let drawH = false;
+            let drawV = false;
+
+            if (horizCand && vertCand) {
+              if (runAlongX(x, z) >= runAlongZ(x, z)) {
+                drawH = true;
+              } else {
+                drawV = true;
+              }
+            } else if (horizCand) {
+              drawH = true;
+            } else if (vertCand) {
+              drawV = true;
+            }
+
+            if (drawH) {
               push("laneDash", world.x - 0.25, top + 0.021, world.z + 0.5);
               push("laneDash", world.x + 0.25, top + 0.021, world.z + 0.5);
             }
 
-            if (right && !left) {
+            if (drawV) {
               push("laneDash", world.x + 0.5, top + 0.021, world.z - 0.25, 1, 1, 1, Math.PI / 2);
               push("laneDash", world.x + 0.5, top + 0.021, world.z + 0.25, 1, 1, 1, Math.PI / 2);
             }
-
-            // Стоп-линии на подъезде к перекрёстку.
-            // Стоп-линия перпендикулярна направлению движения и стоит
-            // на половине клетки, обращённой к перекрёстку.
 
             if (right && isIntersectionAt(x + 1, z)) {
               push("stopLine", world.x + 0.36, top + 0.022, world.z);
@@ -940,9 +1026,6 @@ class WorldViewClass {
               push("stopLine", world.x, top + 0.022, world.z - 0.36, 1, 1, 1, Math.PI / 2);
             }
           }
-
-          // На самом перекрёстке (соседей 3 или 4) разметка не рисуется:
-          // ни пунктира, ни стоп-линий.
         }
 
         if (tile.overlay === TILE_OVERLAY.NONE) {
@@ -959,8 +1042,7 @@ class WorldViewClass {
 
         switch (tile.overlay) {
           case TILE_OVERLAY.FIR:
-            push("firTrunk", world.x, top + 0.16, world.z);
-            push("firCrown", world.x, top + 0.78, world.z);
+            this._pushFir(push, world.x, world.z, top);
             break;
 
           case TILE_OVERLAY.DRIVEWAY:
@@ -993,10 +1075,24 @@ class WorldViewClass {
             break;
           }
 
-          case TILE_OVERLAY.TRAFFIC_LIGHT:
+          case TILE_OVERLAY.TRAFFIC_LIGHT: {
             push("pole", world.x, top + 0.5, world.z);
-            push("head", world.x, top + 1.1, world.z, 1, 1, 1, 0, 0x39d353);
+
+            const headIndex = push(
+              "head",
+              world.x,
+              top + 1.1,
+              world.z,
+              1, 1, 1, 0,
+              0x39d353
+            );
+
+            if (headIndex >= 0) {
+              this._lightTiles.push({ x, z, index: headIndex });
+            }
+
             break;
+          }
 
           case TILE_OVERLAY.STREET_LAMP:
             push("pole", world.x, top + 0.5, world.z);
@@ -1004,13 +1100,13 @@ class WorldViewClass {
             break;
 
           case TILE_OVERLAY.BUS_STOP:
-            for (const [dx, dz] of [
+            for (const corner of [
               [-0.35, -0.35],
               [0.35, -0.35],
               [-0.35, 0.35],
               [0.35, 0.35]
             ]) {
-              push("pillar", world.x + dx, top + 0.3, world.z + dz);
+              push("pillar", world.x + corner[0], top + 0.3, world.z + corner[1]);
             }
 
             push("roofPlate", world.x, top + 0.63, world.z, 0.95, 1, 0.95);
@@ -1032,8 +1128,13 @@ class WorldViewClass {
       }
     }
 
-    // Площадь типографии.
-    for (const typography of BuildingRegistry.getBuildingsByType("typography")) {
+    // --------------------------------------------------------
+    // Площадь типографии: мощение и отметки станков
+    // --------------------------------------------------------
+
+    const typographies = BuildingRegistry.getBuildingsByType("typography");
+
+    for (const typography of typographies) {
       const apronZ =
         typography.apron && Number.isFinite(typography.apron.z)
           ? typography.apron.z
@@ -1042,27 +1143,54 @@ class WorldViewClass {
       const width = typography.width || 1;
 
       for (let i = 0; i < width; i += 1) {
-        const tile = MapGrid.getTile(typography.x + i, apronZ);
+        const apronTile = MapGrid.getTile(typography.x + i, apronZ);
 
-        if (!tile) {
+        if (!apronTile) {
           continue;
         }
 
-        const world = MapGrid.tileToWorld(typography.x + i, apronZ);
-        const top = TILE_TOP[tile.base] || 0;
+        const apronWorld = MapGrid.tileToWorld(typography.x + i, apronZ);
+        const apronTop = TILE_TOP[apronTile.base] || 0;
 
-        push("parkFloor", world.x, top + 0.03, world.z);
-        push("disc", world.x, top + 0.07, world.z, 1, 1, 1, 0, 0xffd34d);
+        push("parkFloor", apronWorld.x, apronTop + 0.03, apronWorld.z);
+
+        const discIndex = push(
+          "disc",
+          apronWorld.x,
+          apronTop + 0.07,
+          apronWorld.z,
+          1, 1, 1, 0,
+          0xffd34d
+        );
+
+        if (discIndex >= 0) {
+          this._stationTiles.push({
+            x: typography.x + i,
+            z: apronZ,
+            index: discIndex
+          });
+        }
       }
     }
 
-    // Парки.
-    for (const park of BuildingRegistry.getBuildingsByType("park")) {
+    // --------------------------------------------------------
+    // Парки
+    // --------------------------------------------------------
+
+    const parks = BuildingRegistry.getBuildingsByType("park");
+
+    for (const park of parks) {
       this._pushPark(push, park);
     }
 
-    for (const [id, mesh] of this.propMeshes.entries()) {
-      mesh.count = counters.get(id) || 0;
+    // --------------------------------------------------------
+    // Сброс счётчиков инстансов
+    // --------------------------------------------------------
+
+    for (const entry of this.propMeshes.entries()) {
+      const mesh = entry[1];
+
+      mesh.count = counters.get(entry[0]) || 0;
       mesh.instanceMatrix.needsUpdate = true;
 
       if (mesh.instanceColor) {
