@@ -24,6 +24,7 @@ import Renderer from "./render/Renderer.js";
 import CameraController from "./render/CameraController.js";
 import WorldView from "./render/WorldView.js";
 import EntityView from "./render/EntityView.js";
+import NavigationController from "./render/NavigationController.js";
 
 // ------------------------------------------------------------
 // 3. Мир и здания
@@ -905,6 +906,7 @@ function boot() {
   registerFrameSystems();
   bindGameEvents();
   bindInput();
+  NavigationController.init();
 
   // Синхронизация звука с верхней панелью.
   AudioBus.enabled = TopBar.soundEnabled;
