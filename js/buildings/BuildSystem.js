@@ -14,6 +14,8 @@ import { EVENTS } from "../core/EventNames.js";
 import MapGrid, { TILE_BASE, TILE_OVERLAY } from "../world/MapGrid.js";
 import WorldGenerator from "../world/WorldGenerator.js";
 import BuildingRegistry from "./BuildingRegistry.js";
+import { INPUT_EVENTS } from "../core/InputManager.js";
+import UIManager, { NOTIFICATION_TYPE } from "../ui/UIManager.js";
 
 /**
  * Категории панели строительства.
@@ -441,16 +443,18 @@ class BuildSystemClass {
     this.active = false;
     this.currentItem = null;
     this.rotation = 0;
-    this.typographyLevel = CONFIG.START.typographyLevel || 1;
+    this.typographyLevel = 1;
     this.lastGhost = null;
+
+    this._lastRotateAt = 0;
+    this._hintedItem = null;
 
     this.wallet = {
       getTokens: () => Infinity,
       spend: () => true
     };
 
-    this._idCounter = 0;
-    this._ghostSignature = "";
+    this._bindInputEvents();
   }
 
   // ==========================================================
@@ -516,6 +520,17 @@ class BuildSystemClass {
       category: item.category
     });
 
+    // Однократная подсказка при выборе нового предмета.
+    if (this._hintedItem !== item.id) {
+      this._hintedItem = item.id;
+
+      UIManager.notify(
+        `${item.label}: ЛКМ — поставить, Пробел — поворот, ESC — выход.`,
+        NOTIFICATION_TYPE.INFO,
+        3
+      );
+    }
+
     return true;
   }
 
@@ -539,6 +554,88 @@ class BuildSystemClass {
     }
 
     this.enterBuildMode(itemId);
+  }
+  
+  /**
+   * Подписка на клавиатурные запросы навигации:
+   * «Пробел» — поворот, «Esc» — выход из режима.
+   */
+  _bindInputEvents() {
+    EventBus.on(INPUT_EVENTS.ROTATE_BUILDING_REQUESTED, () => {
+      this.tryRotate();
+    });
+
+    EventBus.on(INPUT_EVENTS.EXIT_BUILD_MODE_REQUESTED, () => {
+      if (this.active) {
+        this.exitBuildMode();
+      }
+    });
+  }
+
+  /**
+   * Поворот с подсказками.
+   *
+   * Если объект симметричен или поворот запрещён (типография),
+   * игрок получает понятное уведомление вместо тишины.
+   */
+  tryRotate() {
+    if (!this.active || !this.currentItem) {
+      return;
+    }
+
+    const now =
+      typeof performance !== "undefined" ? performance.now() : Date.now();
+
+    // Защита от двойного срабатывания одного нажатия.
+    if (now - this._lastRotateAt < 80) {
+      return;
+    }
+
+    this._lastRotateAt = now;
+
+    const item = this.currentItem;
+
+    if (item.dynamicSize && item.buildingType === "typography") {
+      UIManager.notify(
+        "Типография не поворачивается: площадь станков всегда с южной стороны.",
+        NOTIFICATION_TYPE.WARNING,
+        2.5
+      );
+      return;
+    }
+
+    const base = this._getBaseFootprint(item);
+
+    if (base.width === base.depth) {
+      UIManager.notify(
+        `${item.label}: объект симметричен — поворот не меняет его форму.`,
+        NOTIFICATION_TYPE.INFO,
+        2
+      );
+      return;
+    }
+
+    this.rotate();
+  }
+
+  /**
+   * Базовый (неповёрнутый) след предмета.
+   */
+  _getBaseFootprint(item) {
+    let width = 1;
+    let depth = 1;
+
+    if (item.dynamicSize && item.buildingType === "typography") {
+      const size = getTypographySize(this.typographyLevel);
+
+      width = size.width;
+      depth = size.totalDepth;
+    } else if (Array.isArray(item.size)) {
+      width = item.size[0];
+      depth = item.size[1];
+    }
+
+    return { width, depth };
   }
 
   rotate() {

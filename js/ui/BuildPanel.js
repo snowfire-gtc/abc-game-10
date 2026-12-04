@@ -200,6 +200,17 @@ class BuildPanelClass {
 
     this._renderTypographyRow();
     this._renderItems(inDemolish);
+
+    if (inDemolish) {
+      this.elements.hint.textContent = "";
+    } else if (this._currentRotatable()) {
+      this.elements.hint.textContent =
+        `Пробел — поворот (${BuildSystem.rotation}°), ` +
+        `ESC — выход, ЛКМ — поставить.`;
+    } else {
+      this.elements.hint.textContent =
+        "Поворот для этого объекта недоступен. ESC — выход, ЛКМ — поставить.";
+    }
   }
 
   _renderTypographyRow() {
@@ -314,7 +325,28 @@ class BuildPanelClass {
       ? ""
       : "Пробел — поворот, ESC — выход из режима.";
   }
+  
+  /**
+   * Можно ли выбранный предмет повернуть.
+   */
+  _currentRotatable() {
+    if (!BuildSystem.active || !BuildSystem.currentItem) {
+      return false;
+    }
+
+    const item = BuildSystem.currentItem;
+
+    if (item.dynamicSize && item.buildingType === "typography") {
+      return false;
+    }
+
+    const size = Array.isArray(item.size) ? item.size : [1, 1];
+
+    return size[0] !== size[1];
+  }
 }
+
+
 
 export const BuildPanel = new BuildPanelClass();
 
