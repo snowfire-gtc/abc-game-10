@@ -29,9 +29,7 @@ class WorldGeneratorClass {
     this._generateSidewalks(city);
 
     const buildings = this._generateStartBuildings(city);
-
     const printStations = this._generatePrintStations(buildings.typography);
-
     const busStops = this._generateBusStops(city);
 
     this._generateFirs(city);
@@ -41,7 +39,6 @@ class WorldGeneratorClass {
 
     const summary = {
       map: { width: MapGrid.width, height: MapGrid.height },
-
       start: {
         tokens: CONFIG.START.tokens,
         letters: CONFIG.START.letters,
@@ -51,7 +48,6 @@ class WorldGeneratorClass {
         parksCount: CONFIG.START.parksCount,
         busStopsCount: CONFIG.START.busStopsCount
       },
-
       city,
       buildings,
       printStations,
@@ -66,10 +62,6 @@ class WorldGeneratorClass {
 
     return summary;
   }
-
-  // ==========================================================
-  // Река
-  // ==========================================================
 
   _generateRiver() {
     const width = MapGrid.width;
@@ -100,17 +92,9 @@ class WorldGeneratorClass {
       }
     }
 
-    EventBus.emit(EVENTS.WORLD.RIVER_GENERATED, {
-      width: riverWidth,
-      baseRadius
-    });
-
+    EventBus.emit(EVENTS.WORLD.RIVER_GENERATED, { width: riverWidth, baseRadius });
     EventBus.emit(EVENTS.MAP.TERRAIN_CHANGED, { reason: "river" });
   }
-
-  // ==========================================================
-  // Кварталы и дороги
-  // ==========================================================
 
   _generateCityBlocks() {
     const blockSize = this.blockSize;
@@ -122,13 +106,11 @@ class WorldGeneratorClass {
     const startZ = Math.floor(MapGrid.height / 2 - totalSize / 2);
 
     for (let i = 0; i < 3; i += 1) {
-      const offset = startZ + i * (blockSize + road);
-      MapGrid.fillRect(startX, offset, totalSize, road, TILE_BASE.ROAD);
+      MapGrid.fillRect(startX, startZ + i * (blockSize + road), totalSize, road, TILE_BASE.ROAD);
     }
 
     for (let i = 0; i < 3; i += 1) {
-      const offset = startX + i * (blockSize + road);
-      MapGrid.fillRect(offset, startZ, road, totalSize, TILE_BASE.ROAD);
+      MapGrid.fillRect(startX + i * (blockSize + road), startZ, road, totalSize, TILE_BASE.ROAD);
     }
 
     const blockX1 = startX + road;
@@ -144,13 +126,7 @@ class WorldGeneratorClass {
     ];
 
     for (const block of blocks) {
-      MapGrid.fillRect(
-        block.x,
-        block.z,
-        block.width,
-        block.depth,
-        TILE_BASE.GRASS
-      );
+      MapGrid.fillRect(block.x, block.z, block.width, block.depth, TILE_BASE.GRASS);
     }
 
     return {
@@ -189,9 +165,28 @@ class WorldGeneratorClass {
     EventBus.emit(EVENTS.MAP.SIDEWALK_NETWORK_CHANGED, { x, z, width, depth });
   }
 
-  // ==========================================================
-  // Стартовые здания
-  // ==========================================================
+  /**
+   * Проезд между гаражом и дорогой.
+   * Клетка остаётся проходимой и для пешеходов.
+   */
+  placeDriveway(x, z, id) {
+    const tile = MapGrid.getTile(x, z);
+
+    if (!tile) {
+      return false;
+    }
+
+    if (tile.base === TILE_BASE.GRASS) {
+      MapGrid.setBase(x, z, TILE_BASE.SIDEWALK, { silent: true });
+    }
+
+    MapGrid.setOverlay(x, z, TILE_OVERLAY.DRIVEWAY, {
+      objectId: id || `driveway_${x}_${z}`,
+      silent: true
+    });
+
+    return true;
+  }
 
   _generateStartBuildings(city) {
     const [blockNW, blockNE, blockSW, blockSE] = city.blocks;
@@ -202,12 +197,7 @@ class WorldGeneratorClass {
     const park = this._placePark(blockSE);
     const busDepot = this._placeBusDepot(city);
 
-    return {
-      typography,
-      houses: [house1, house2],
-      park,
-      busDepot
-    };
+    return { typography, houses: [house1, house2], park, busDepot };
   }
 
   _placeTypography(block) {
@@ -242,7 +232,15 @@ class WorldGeneratorClass {
       MapGrid.setBase(pathX, pz, TILE_BASE.SIDEWALK, { silent: true });
     }
 
-    return { ...objectInfo, door: { x: pathX, z: frontZ }, frontSidewalkZ: frontZ };
+    const garage = { x: pathX, z: z - 1 };
+    this.placeDriveway(garage.x, garage.z, "driveway_typography");
+
+    return {
+      ...objectInfo,
+      door: { x: pathX, z: frontZ },
+      garage,
+      frontSidewalkZ: frontZ
+    };
   }
 
   _placeHouse(block, id) {
@@ -250,78 +248,120 @@ class WorldGeneratorClass {
     const depth = CONFIG.BUILDINGS.house.size[1];
 
     const x = block.x + 1;
-    const z = block.z;
+    const z = block.z + 1;
 
     const objectInfo = { id, type: "house", x, z, width, depth, rotation: 0 };
 
     MapGrid.placeObject(objectInfo);
 
     const door = { x: x + Math.floor(width / 2), z: z + depth };
-
-    MapGrid.setBase(door.x, door.z, TILE_BASE.SIDEWALK, { silent: true });
-
     const garage = { x: x + Math.floor(width / 2), z: z - 1 };
 
     for (let pz = door.z; pz < block.z + block.depth; pz += 1) {
       MapGrid.setBase(door.x, pz, TILE_BASE.SIDEWALK, { silent: true });
     }
 
+    this.placeDriveway(garage.x, garage.z, `driveway_${id}`);
+
     return { ...objectInfo, door, garage };
   }
 
-  _placePark(block) {
-    const width = CONFIG.BUILDINGS.park.size[0];
-    const depth = CONFIG.BUILDINGS.park.size[1];
-
-    const x = block.x + Math.floor((block.width - width) / 2);
-    const z = block.z + Math.floor((block.depth - depth) / 2);
-
-    MapGrid.fillRect(x, z, width, depth, TILE_BASE.PARK);
-
-    const centerX = x + Math.floor(width / 2);
-    const centerZ = z + Math.floor(depth / 2);
-
-    for (let dx = 0; dx < width; dx += 1) {
-      MapGrid.setBase(x + dx, centerZ, TILE_BASE.SIDEWALK, {
-        silent: true,
-        preserveOverlay: true
-      });
-    }
+  buildPark(x, z, id = "park_1") {
+    const width = 3;
+    const depth = 3;
 
     for (let dz = 0; dz < depth; dz += 1) {
-      MapGrid.setBase(centerX, z + dz, TILE_BASE.SIDEWALK, {
-        silent: true,
-        preserveOverlay: true
-      });
-    }
+      for (let dx = 0; dx < width; dx += 1) {
+        MapGrid.setBase(x + dx, z + dz, TILE_BASE.SIDEWALK, { silent: true });
 
-    const corners = [
-      { x, z },
-      { x: x + width - 1, z },
-      { x, z: z + depth - 1 },
-      { x: x + width - 1, z: z + depth - 1 }
-    ];
-
-    for (const corner of corners) {
-      const tile = MapGrid.getTile(corner.x, corner.z);
-
-      if (tile && tile.base === TILE_BASE.PARK) {
-        MapGrid.setOverlay(corner.x, corner.z, TILE_OVERLAY.FIR, {
-          objectId: `park_fir_${corner.x}_${corner.z}`,
+        MapGrid.setOverlay(x + dx, z + dz, TILE_OVERLAY.NONE, {
+          objectId: null,
           silent: true
         });
       }
     }
 
-    return { id: "park_1", type: "park", x, z, width, depth, centerX, centerZ };
+    const centerX = x + 1;
+    const centerZ = z + 1;
+
+    const corners = [
+      { x, z },
+      { x: x + 2, z },
+      { x, z: z + 2 },
+      { x: x + 2, z: z + 2 }
+    ];
+
+    for (const corner of corners) {
+      MapGrid.setOverlay(corner.x, corner.z, TILE_OVERLAY.FIR, {
+        objectId: `${id}_fir_${corner.x}_${corner.z}`,
+        silent: true
+      });
+    }
+
+    MapGrid.setOverlay(centerX, centerZ, TILE_OVERLAY.FOUNTAIN, {
+      objectId: `${id}_fountain`,
+      silent: true
+    });
+
+    const benches = [
+      { x: centerX, z, facing: "north" },
+      { x, z: centerZ, facing: "west" },
+      { x: x + 2, z: centerZ, facing: "east" },
+      { x: centerX, z: z + 2, facing: "south" }
+    ];
+
+    for (const bench of benches) {
+      MapGrid.setOverlay(bench.x, bench.z, TILE_OVERLAY.BENCH, {
+        objectId: `${id}_bench_${bench.x}_${bench.z}`,
+        silent: true
+      });
+    }
+
+    return {
+      id,
+      type: "park",
+      x,
+      z,
+      width,
+      depth,
+      centerX,
+      centerZ,
+      openArea: true,
+      floors: 0,
+      residential: false,
+      corners,
+      benches,
+      visitTargets: benches.map((bench) => ({ x: bench.x, z: bench.z }))
+    };
   }
 
-  /**
-   * Автобусное депо за южной границей города.
-   *
-   * Гараж выходит на подъездную дорогу, соединённую с дорожной сетью.
-   * Дверь выходит на тротуар, который через переход связан с городом.
-   */
+  _placePark(block) {
+    const x = block.x + Math.floor((block.width - 3) / 2);
+    const z = block.z + Math.floor((block.depth - 3) / 2);
+
+    const park = this.buildPark(x, z, "park_1");
+
+    for (let pz = block.z; pz < z; pz += 1) {
+      MapGrid.setBase(park.centerX, pz, TILE_BASE.SIDEWALK, { silent: true });
+    }
+
+    for (let pz = z + 3; pz < block.z + block.depth; pz += 1) {
+      MapGrid.setBase(park.centerX, pz, TILE_BASE.SIDEWALK, { silent: true });
+    }
+
+    for (let px = block.x; px < x; px += 1) {
+      MapGrid.setBase(px, park.centerZ, TILE_BASE.SIDEWALK, { silent: true });
+    }
+
+    for (let px = x + 3; px < block.x + block.width; px += 1) {
+      MapGrid.setBase(px, park.centerZ, TILE_BASE.SIDEWALK, { silent: true });
+    }
+
+    EventBus.emit(EVENTS.MAP.TERRAIN_CHANGED, { reason: "park", x, z });
+
+    return park;
+  }
+
   _placeBusDepot(city) {
     const size = CONFIG.BUILDINGS.busDepot.size;
     const width = size[0];
@@ -333,7 +373,6 @@ class WorldGeneratorClass {
     const depotX = spurX + 3;
     const depotZ = cityBottom + 2;
 
-    // Подъездная дорога от города к депо.
     MapGrid.fillRect(
       spurX,
       cityBottom,
@@ -342,20 +381,14 @@ class WorldGeneratorClass {
       TILE_BASE.ROAD
     );
 
-    // Полоса перед гаражом.
-    MapGrid.fillRect(depotX - 1, depotZ, 1, depth, TILE_BASE.ROAD);
+    // Полоса проездов перед гаражом депо.
+    for (let dz = 0; dz < depth; dz += 1) {
+      this.placeDriveway(depotX - 1, depotZ + dz, `driveway_depot_${dz}`);
+    }
 
-    const garage = {
-      x: depotX - 1,
-      z: depotZ + Math.floor(depth / 2)
-    };
+    const garage = { x: depotX - 1, z: depotZ + Math.floor(depth / 2) };
+    const door = { x: depotX + Math.floor(width / 2), z: depotZ + depth };
 
-    const door = {
-      x: depotX + Math.floor(width / 2),
-      z: depotZ + depth
-    };
-
-    // Пешеходная связь: тротуар вдоль западной стороны подъездной дороги.
     const pathX = spurX - 1;
 
     for (let z = cityBottom - 2; z <= door.z; z += 1) {
@@ -375,7 +408,6 @@ class WorldGeneratorClass {
       }
     }
 
-    // Тротуар перед дверью депо.
     for (let x = pathX; x < depotX + width; x += 1) {
       const tile = MapGrid.getTile(x, door.z);
 
@@ -394,9 +426,7 @@ class WorldGeneratorClass {
       rotation: 0
     };
 
-    const placed = MapGrid.placeObject(objectInfo);
-
-    if (!placed) {
+    if (!MapGrid.placeObject(objectInfo)) {
       return null;
     }
 
@@ -409,10 +439,6 @@ class WorldGeneratorClass {
 
     return { ...objectInfo, door, garage };
   }
-
-  // ==========================================================
-  // Печатные станки
-  // ==========================================================
 
   _generatePrintStations(typographyInfo) {
     const stations = [];
@@ -445,26 +471,10 @@ class WorldGeneratorClass {
     return stations;
   }
 
-  // ==========================================================
-  // Автобусные остановки
-  // ==========================================================
-
-  /**
-   * Остановки ставятся на тротуар вплотную к дороге,
-   * чтобы автобус мог подъехать к ним по проезжей клетке.
-   */
   _generateBusStops(city) {
     const candidates = [
-      {
-        id: "busStop_typography",
-        x: city.startX + 2,
-        z: city.startZ + 5
-      },
-      {
-        id: "busStop_park",
-        x: city.startX + 10,
-        z: city.startZ + 13
-      }
+      { id: "busStop_typography", x: city.startX + 2, z: city.startZ + 5 },
+      { id: "busStop_park", x: city.startX + 10, z: city.startZ + 13 }
     ];
 
     const stops = [];
@@ -486,22 +496,20 @@ class WorldGeneratorClass {
         objectId: candidate.id
       });
 
-      stops.push({
-        id: candidate.id,
-        type: "busStop",
-        x: point.x,
-        z: point.z
-      });
+      stops.push({ id: candidate.id, type: "busStop", x: point.x, z: point.z });
     }
 
     return stops;
   }
 
   _hasAdjacentRoad(x, z) {
-    const neighbors = MapGrid.getNeighbors8(x, z);
+    for (const neighbor of MapGrid.getNeighbors8(x, z)) {
+      const tile = MapGrid.getTile(neighbor.x, neighbor.z);
 
-    for (const neighbor of neighbors) {
-      if (MapGrid.isDriveable(neighbor.x, neighbor.z)) {
+      if (
+        tile &&
+        (tile.base === TILE_BASE.ROAD || tile.base === TILE_BASE.ROAD_BRIDGE)
+      ) {
         return true;
       }
     }
@@ -535,10 +543,6 @@ class WorldGeneratorClass {
 
     return { x: origin.x, z: origin.z };
   }
-
-  // ==========================================================
-  // Ели, кролики, буквы
-  // ==========================================================
 
   _generateFirs(city) {
     const random = this._createSeededRandom(this._seed + 777);
@@ -627,8 +631,8 @@ class WorldGeneratorClass {
       { x: city.startX + 3, z: city.startZ + 5 },
       { x: city.startX + 4, z: city.startZ + 5 },
       { x: city.startX + 5, z: city.startZ + 5 },
-      { x: city.startX + 11, z: city.startZ + 5 },
-      { x: city.startX + 3, z: city.startZ + 12 }
+      { x: city.startX + 11, z: city.startZ + 6 },
+      { x: city.startX + 3, z: city.startZ + 14 }
     ];
 
     for (const point of spawns) {

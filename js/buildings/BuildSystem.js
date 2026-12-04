@@ -1,6 +1,6 @@
 // ============================================================
 // БУКВОГРАД
-// Модуль 20: строительство игроком
+// Строительство игроком
 // Файл: js/buildings/BuildSystem.js
 // ============================================================
 
@@ -8,17 +8,13 @@ import CONFIG, {
   getTypographyPrice,
   getTypographySize
 } from "../config.js";
+
 import { EventBus } from "../core/EventBus.js";
 import { EVENTS } from "../core/EventNames.js";
-import MapGrid, {
-  TILE_BASE,
-  TILE_OVERLAY
-} from "../world/MapGrid.js";
+import MapGrid, { TILE_BASE, TILE_OVERLAY } from "../world/MapGrid.js";
+import WorldGenerator from "../world/WorldGenerator.js";
 import BuildingRegistry from "./BuildingRegistry.js";
 
-/**
- * Категории строительства.
- */
 export const BUILD_CATEGORY = Object.freeze({
   ROAD: "road",
   BUILDING: "building",
@@ -27,9 +23,6 @@ export const BUILD_CATEGORY = Object.freeze({
   LANDSCAPE: "landscape"
 });
 
-/**
- * Типы строительных действий.
- */
 const BUILD_KIND = Object.freeze({
   TILE_BASE: "tileBase",
   ROAD_SEGMENT: "roadSegment",
@@ -42,16 +35,10 @@ const BUILD_KIND = Object.freeze({
   DEMOLISH: "demolish"
 });
 
-/**
- * Описание строительных предметов.
- *
- * Цены и размеры берутся из конфигурации.
- */
-const BUILD_ITEMS = [
-  // ==========================================================
-  // Дорожная система
-  // ==========================================================
+const DRIVEWAY_PRICE = 5;
 
+const BUILD_ITEMS = [
+  // ---------- Дорожная система ----------
   {
     id: "sidewalk",
     category: BUILD_CATEGORY.ROAD,
@@ -62,7 +49,6 @@ const BUILD_ITEMS = [
     base: TILE_BASE.SIDEWALK,
     description: "По нему можно ходить пешком."
   },
-
   {
     id: "road",
     category: BUILD_CATEGORY.ROAD,
@@ -71,9 +57,20 @@ const BUILD_ITEMS = [
     size: CONFIG.BUILDINGS.road.size,
     kind: BUILD_KIND.ROAD_SEGMENT,
     base: TILE_BASE.ROAD,
-    description: "1 клетка - 1 полоса."
+    description: "1 клетка — 1 полоса. Здания не могут стоять вплотную к дороге."
   },
-
+  {
+    id: "driveway",
+    category: BUILD_CATEGORY.ROAD,
+    label: "Проезд",
+    price: DRIVEWAY_PRICE,
+    size: [1, 1],
+    kind: BUILD_KIND.OVERLAY,
+    overlay: TILE_OVERLAY.DRIVEWAY,
+    requiresDriveway: true,
+    description:
+      "1×1, 5₮. Соединяет гараж здания с дорогой. Ставится между гаражом и дорогой."
+  },
   {
     id: "pedestrianBridge",
     category: BUILD_CATEGORY.ROAD,
@@ -85,7 +82,6 @@ const BUILD_ITEMS = [
     requiresWater: true,
     description: "Строится через воду. Только для пешеходов."
   },
-
   {
     id: "roadBridge",
     category: BUILD_CATEGORY.ROAD,
@@ -97,7 +93,6 @@ const BUILD_ITEMS = [
     requiresWater: true,
     description: "Строится через воду. Для наземного транспорта."
   },
-
   {
     id: "crosswalk",
     category: BUILD_CATEGORY.ROAD,
@@ -109,7 +104,6 @@ const BUILD_ITEMS = [
     requiresRoad: true,
     description: "Транспорт обязательно пропускает пешехода."
   },
-
   {
     id: "trafficLight",
     category: BUILD_CATEGORY.ROAD,
@@ -121,7 +115,6 @@ const BUILD_ITEMS = [
     requiresNearRoad: true,
     description: "Регулирует движение на перекрёстке."
   },
-
   {
     id: "streetLamp",
     category: BUILD_CATEGORY.ROAD,
@@ -133,7 +126,6 @@ const BUILD_ITEMS = [
     requiresSidewalk: true,
     description: "Ускоряет движение в радиусе 3 клеток."
   },
-
   {
     id: "parking",
     category: BUILD_CATEGORY.ROAD,
@@ -145,10 +137,7 @@ const BUILD_ITEMS = [
     description: "Буква может оставить машину на время посещения здания."
   },
 
-  // ==========================================================
-  // Здания
-  // ==========================================================
-
+  // ---------- Здания ----------
   {
     id: "house",
     category: BUILD_CATEGORY.BUILDING,
@@ -157,9 +146,8 @@ const BUILD_ITEMS = [
     size: CONFIG.BUILDINGS.house.size,
     kind: BUILD_KIND.BUILDING,
     buildingType: "house",
-    description: "2 этажа. В каждой клетке этажа живёт 1 буква."
+    description: "2 этажа. Гараж выходит на проезд, дверь — на тротуар."
   },
-
   {
     id: "apartment",
     category: BUILD_CATEGORY.BUILDING,
@@ -170,7 +158,6 @@ const BUILD_ITEMS = [
     buildingType: "apartment",
     description: "5 этажей. Больше жилплощади для букв."
   },
-
   {
     id: "typography",
     category: BUILD_CATEGORY.BUILDING,
@@ -183,7 +170,6 @@ const BUILD_ITEMS = [
     dynamicSize: true,
     description: "Уровень определяет максимальную длину слова."
   },
-
   {
     id: "mall",
     category: BUILD_CATEGORY.BUILDING,
@@ -194,7 +180,6 @@ const BUILD_ITEMS = [
     buildingType: "mall",
     description: "Здесь буквы покупают товары."
   },
-
   {
     id: "zags",
     category: BUILD_CATEGORY.BUILDING,
@@ -205,7 +190,6 @@ const BUILD_ITEMS = [
     buildingType: "zags",
     description: "Здесь буквы создают семьи."
   },
-
   {
     id: "hospital",
     category: BUILD_CATEGORY.BUILDING,
@@ -216,7 +200,6 @@ const BUILD_ITEMS = [
     buildingType: "hospital",
     description: "Сюда скорая привозит пациентов."
   },
-
   {
     id: "kindergarten",
     category: BUILD_CATEGORY.BUILDING,
@@ -227,7 +210,6 @@ const BUILD_ITEMS = [
     buildingType: "kindergarten",
     description: "Сюда ходят буквы-ляли."
   },
-
   {
     id: "school",
     category: BUILD_CATEGORY.BUILDING,
@@ -239,10 +221,7 @@ const BUILD_ITEMS = [
     description: "Сюда ходят буквы-ученики."
   },
 
-  // ==========================================================
-  // Транспорт
-  // ==========================================================
-
+  // ---------- Транспорт ----------
   {
     id: "carDealer",
     category: BUILD_CATEGORY.TRANSPORT,
@@ -253,7 +232,6 @@ const BUILD_ITEMS = [
     buildingType: "carDealer",
     description: "Здесь буквы покупают автомобили."
   },
-
   {
     id: "busDepot",
     category: BUILD_CATEGORY.TRANSPORT,
@@ -262,9 +240,8 @@ const BUILD_ITEMS = [
     size: CONFIG.BUILDINGS.busDepot.size,
     kind: BUILD_KIND.BUILDING,
     buildingType: "busDepot",
-    description: "Здесь игрок покупает автобусы."
+    description: "Здесь игрок покупает автобусы. Гараж выходит на проезд."
   },
-
   {
     id: "seaDepot",
     category: BUILD_CATEGORY.TRANSPORT,
@@ -275,7 +252,6 @@ const BUILD_ITEMS = [
     buildingType: "seaDepot",
     description: "Здесь игрок покупает речные трамваи."
   },
-
   {
     id: "busStop",
     category: BUILD_CATEGORY.TRANSPORT,
@@ -285,7 +261,6 @@ const BUILD_ITEMS = [
     kind: BUILD_KIND.BUS_STOP,
     description: "Клетка тротуара с крышей и знаком остановки."
   },
-
   {
     id: "dock",
     category: BUILD_CATEGORY.TRANSPORT,
@@ -296,10 +271,7 @@ const BUILD_ITEMS = [
     description: "Тротуар со знаком и вода для швартовки."
   },
 
-  // ==========================================================
-  // Окружение
-  // ==========================================================
-
+  // ---------- Окружение ----------
   {
     id: "park",
     category: BUILD_CATEGORY.ENVIRONMENT,
@@ -307,9 +279,8 @@ const BUILD_ITEMS = [
     price: CONFIG.BUILDINGS.park.price,
     size: CONFIG.BUILDINGS.park.size,
     kind: BUILD_KIND.PARK,
-    description: "Тротуар крест-накрест, скамейки и ели по углам."
+    description: "Открытая площадка 3×3: ели по углам, фонтан, скамейки."
   },
-
   {
     id: "fountain",
     category: BUILD_CATEGORY.ENVIRONMENT,
@@ -320,7 +291,6 @@ const BUILD_ITEMS = [
     buildingType: "fountain",
     description: "Декоративный объект."
   },
-
   {
     id: "mayorStatue",
     category: BUILD_CATEGORY.ENVIRONMENT,
@@ -332,10 +302,7 @@ const BUILD_ITEMS = [
     description: "Престижный декоративный объект."
   },
 
-  // ==========================================================
-  // Ландшафт
-  // ==========================================================
-
+  // ---------- Ландшафт ----------
   {
     id: "demolish",
     category: BUILD_CATEGORY.LANDSCAPE,
@@ -345,7 +312,6 @@ const BUILD_ITEMS = [
     kind: BUILD_KIND.DEMOLISH,
     description: "Удаляет объект или покрытие."
   },
-
   {
     id: "grass",
     category: BUILD_CATEGORY.LANDSCAPE,
@@ -356,7 +322,6 @@ const BUILD_ITEMS = [
     base: TILE_BASE.GRASS,
     description: "Обычная трава."
   },
-
   {
     id: "water",
     category: BUILD_CATEGORY.LANDSCAPE,
@@ -367,7 +332,6 @@ const BUILD_ITEMS = [
     base: TILE_BASE.WATER,
     description: "Вода."
   },
-
   {
     id: "fir",
     category: BUILD_CATEGORY.LANDSCAPE,
@@ -381,139 +345,48 @@ const BUILD_ITEMS = [
   }
 ];
 
-/**
- * Система строительства.
- *
- * Отвечает за выбор объекта, проверку размещения
- * и фактическое изменение карты/реестра зданий.
- */
 class BuildSystemClass {
   constructor() {
-    /**
-     * Активен ли режим строительства.
-     *
-     * @type {boolean}
-     */
     this.active = false;
-
-    /**
-     * Текущий выбранный предмет.
-     *
-     * @type {object|null}
-     */
     this.currentItem = null;
-
-    /**
-     * Текущий поворот здания.
-     *
-     * @type {number}
-     */
     this.rotation = 0;
-
-    /**
-     * Уровень типографии для текущего строительства.
-     *
-     * @type {number}
-     */
     this.typographyLevel = 1;
+    this.lastGhost = null;
 
-    /**
-     * Кошелёк игрока.
-     * Позже будет заменён модулем экономики.
-     *
-     * По умолчанию - песочница с бесконечными токенами.
-     *
-     * @type {{getTokens:Function, spend:Function}}
-     */
     this.wallet = {
       getTokens: () => Infinity,
       spend: () => true
     };
-
-    /**
-     * Последний рассчитанный призрак постройки.
-     *
-     * @type {object|null}
-     */
-    this.lastGhost = null;
   }
 
-  /**
-   * Подключить кошелёк игрока.
-   *
-   * @param {{getTokens:Function, spend:Function}} wallet
-   */
   setWallet(wallet) {
     if (wallet && typeof wallet.getTokens === "function") {
       this.wallet = wallet;
     }
   }
 
-  /**
-   * Получить список категорий строительства.
-   *
-   * @returns {Array<object>}
-   */
   getCategories() {
     return [
-      {
-        id: BUILD_CATEGORY.ROAD,
-        label: "Дороги",
-        icon: "🛣"
-      },
-      {
-        id: BUILD_CATEGORY.BUILDING,
-        label: "Здания",
-        icon: "🏠"
-      },
-      {
-        id: BUILD_CATEGORY.TRANSPORT,
-        label: "Транспорт",
-        icon: "🚌"
-      },
-      {
-        id: BUILD_CATEGORY.ENVIRONMENT,
-        label: "Окружение",
-        icon: "🌳"
-      },
-      {
-        id: BUILD_CATEGORY.LANDSCAPE,
-        label: "Ландшафт",
-        icon: "⛰"
-      }
+      { id: BUILD_CATEGORY.ROAD, label: "Дороги", icon: "🛣" },
+      { id: BUILD_CATEGORY.BUILDING, label: "Здания", icon: "🏠" },
+      { id: BUILD_CATEGORY.TRANSPORT, label: "Транспорт", icon: "🚌" },
+      { id: BUILD_CATEGORY.ENVIRONMENT, label: "Окружение", icon: "🌳" },
+      { id: BUILD_CATEGORY.LANDSCAPE, label: "Ландшафт", icon: "⛰" }
     ];
   }
 
-  /**
-   * Получить предметы категории.
-   *
-   * @param {string} categoryId
-   * @returns {Array<object>}
-   */
   getItemsByCategory(categoryId) {
     return BUILD_ITEMS.filter((item) => item.category === categoryId);
   }
 
-  /**
-   * Получить предмет по идентификатору.
-   *
-   * @param {string} itemId
-   * @returns {object|null}
-   */
   getItem(itemId) {
     return BUILD_ITEMS.find((item) => item.id === itemId) || null;
   }
 
-  /**
-   * Войти в режим строительства.
-   *
-   * @param {string} itemId
-   */
   enterBuildMode(itemId) {
     const item = this.getItem(itemId);
 
     if (!item) {
-      console.warn(`[BuildSystem] Неизвестный предмет: ${itemId}`);
       return;
     }
 
@@ -532,9 +405,6 @@ class BuildSystemClass {
     });
   }
 
-  /**
-   * Выйти из режима строительства.
-   */
   exitBuildMode() {
     if (!this.active) {
       return;
@@ -547,12 +417,6 @@ class BuildSystemClass {
     EventBus.emit(EVENTS.BUILD.MODE_EXITED, {});
   }
 
-  /**
-   * Переключить режим строительства.
-   * Если выбрана та же категория/предмет, можно выйти.
-   *
-   * @param {string} itemId
-   */
   toggleBuildMode(itemId) {
     if (this.active && this.currentItem && this.currentItem.id === itemId) {
       this.exitBuildMode();
@@ -562,10 +426,6 @@ class BuildSystemClass {
     this.enterBuildMode(itemId);
   }
 
-  /**
-   * Повернуть здание.
-   * Клавиша Пробел при постройке.
-   */
   rotate() {
     this.rotation = (this.rotation + 90) % 360;
 
@@ -575,11 +435,6 @@ class BuildSystemClass {
     });
   }
 
-  /**
-   * Установить уровень типографии.
-   *
-   * @param {number} level
-   */
   setTypographyLevel(level) {
     this.typographyLevel = Math.max(
       1,
@@ -587,12 +442,6 @@ class BuildSystemClass {
     );
   }
 
-  /**
-   * Получить цену предмета.
-   *
-   * @param {object} item
-   * @returns {number}
-   */
   getItemPrice(item) {
     if (!item) {
       return 0;
@@ -605,12 +454,6 @@ class BuildSystemClass {
     return Number(item.price) || 0;
   }
 
-  /**
-   * Получить размер предмета с учётом поворота.
-   *
-   * @param {object} item
-   * @returns {{width:number, depth:number}}
-   */
   getItemFootprint(item) {
     let width = 1;
     let depth = 1;
@@ -625,27 +468,17 @@ class BuildSystemClass {
     }
 
     if (this.rotation === 90 || this.rotation === 270) {
-      [width, depth] = [depth, width];
+      const swap = width;
+      width = depth;
+      depth = swap;
     }
 
     return { width, depth };
   }
 
-  /**
-   * Рассчитать состояние призрака постройки.
-   *
-   * @param {number} tileX
-   * @param {number} tileZ
-   * @returns {object}
-   */
   getGhost(tileX, tileZ) {
     if (!this.active || !this.currentItem) {
-      return {
-        active: false,
-        valid: false,
-        warnings: [],
-        errors: ["Нет выбранного предмета"]
-      };
+      return { active: false, valid: false, warnings: [], errors: [] };
     }
 
     const item = this.currentItem;
@@ -688,13 +521,6 @@ class BuildSystemClass {
     return ghost;
   }
 
-  /**
-   * Попытаться построить выбранный объект в клетке.
-   *
-   * @param {number} tileX
-   * @param {number} tileZ
-   * @returns {boolean}
-   */
   tryPlace(tileX, tileZ) {
     if (!this.active || !this.currentItem) {
       return false;
@@ -730,16 +556,7 @@ class BuildSystemClass {
       return false;
     }
 
-    const spent = this._spend(ghost.price, item);
-
-    if (!spent) {
-      EventBus.emit(EVENTS.BUILD.OBJECT_FAILED, {
-        itemId: item.id,
-        x: tileX,
-        z: tileZ,
-        errors: ["Кошелёк отклонил оплату"]
-      });
-
+    if (!this._spend(ghost.price, item)) {
       return false;
     }
 
@@ -768,23 +585,16 @@ class BuildSystemClass {
     return true;
   }
 
-  /**
-   * Внутренняя проверка размещения.
-   *
-   * @private
-   * @param {object} item
-   * @param {number} x
-   * @param {number} z
-   * @returns {{valid:boolean, warnings:Array<string>, errors:Array<string>}}
-   */
+  // ==========================================================
+  // Проверки
+  // ==========================================================
+
   _validatePlacement(item, x, z) {
     const warnings = [];
     const errors = [];
 
     if (!MapGrid.isInBounds(x, z)) {
-      errors.push("За пределами карты");
-
-      return { valid: false, warnings, errors };
+      return { valid: false, warnings, errors: ["За пределами карты"] };
     }
 
     const footprint = this.getItemFootprint(item);
@@ -795,7 +605,7 @@ class BuildSystemClass {
         break;
 
       case BUILD_KIND.ROAD_SEGMENT:
-        this._validateRoadSegment(item, x, z, footprint, errors);
+        this._validateRoadSegment(x, z, footprint, errors);
         break;
 
       case BUILD_KIND.OVERLAY:
@@ -803,23 +613,23 @@ class BuildSystemClass {
         break;
 
       case BUILD_KIND.FOOTPRINT:
-        this._validateFootprintBase(item, x, z, footprint, errors);
+        this._validateFootprintBase(x, z, footprint, errors);
         break;
 
       case BUILD_KIND.BUILDING:
-        this._validateBuilding(item, x, z, footprint, warnings, errors);
+        this._validateBuilding(x, z, footprint, warnings, errors);
         break;
 
       case BUILD_KIND.PARK:
-        this._validatePark(item, x, z, footprint, errors);
+        this._validatePark(x, z, footprint, errors);
         break;
 
       case BUILD_KIND.BUS_STOP:
-        this._validateBusStop(item, x, z, errors);
+        this._validateBusStop(x, z, errors);
         break;
 
       case BUILD_KIND.DOCK:
-        this._validateDock(item, x, z, footprint, errors);
+        this._validateDock(x, z, footprint, errors);
         break;
 
       case BUILD_KIND.DEMOLISH:
@@ -830,22 +640,9 @@ class BuildSystemClass {
         errors.push("Неизвестный тип строительства");
     }
 
-    return {
-      valid: errors.length === 0,
-      warnings,
-      errors
-    };
+    return { valid: errors.length === 0, warnings, errors };
   }
 
-  /**
-   * Проверка обычной замены базовой клетки.
-   *
-   * @private
-   * @param {object} item
-   * @param {number} x
-   * @param {number} z
-   * @param {Array<string>} errors
-   */
   _validateTileBase(item, x, z, errors) {
     const tile = MapGrid.getTile(x, z);
 
@@ -874,17 +671,7 @@ class BuildSystemClass {
     }
   }
 
-  /**
-   * Проверка сегмента дороги.
-   *
-   * @private
-   * @param {object} item
-   * @param {number} x
-   * @param {number} z
-   * @param {{width:number, depth:number}} footprint
-   * @param {Array<string>} errors
-   */
-  _validateRoadSegment(item, x, z, footprint, errors) {
+  _validateRoadSegment(x, z, footprint, errors) {
     const tiles = this._getFootprintTiles(x, z, footprint.width, footprint.depth);
 
     for (const point of tiles) {
@@ -900,32 +687,35 @@ class BuildSystemClass {
         return;
       }
 
-      if (tile.base === TILE_BASE.BUILDING) {
-        errors.push("Дорога не может стоять на здании");
+      if (tile.base === TILE_BASE.BUILDING || tile.objectId) {
+        errors.push("Клетка занята зданием");
         return;
       }
+    }
 
-      if (tile.objectId) {
-        errors.push("Клетка занята объектом");
-        return;
+    // Дорога не может проходить вплотную к существующему зданию.
+    for (const point of tiles) {
+      for (const neighbor of MapGrid.getNeighbors8(point.x, point.z)) {
+        const tile = MapGrid.getTile(neighbor.x, neighbor.z);
+
+        if (tile && tile.base === TILE_BASE.BUILDING) {
+          errors.push("Дорога не может проходить вплотную к зданию — нужен проезд");
+          return;
+        }
       }
     }
   }
 
-  /**
-   * Проверка верхнего слоя.
-   *
-   * @private
-   * @param {object} item
-   * @param {number} x
-   * @param {number} z
-   * @param {Array<string>} errors
-   */
   _validateOverlay(item, x, z, errors) {
     const tile = MapGrid.getTile(x, z);
 
     if (!tile) {
       errors.push("Нет клетки");
+      return;
+    }
+
+    if (item.requiresDriveway) {
+      this._validateDriveway(x, z, tile, errors);
       return;
     }
 
@@ -936,25 +726,19 @@ class BuildSystemClass {
       }
     }
 
-    if (item.requiresSidewalk) {
-      if (tile.base !== TILE_BASE.SIDEWALK) {
-        errors.push("Можно строить только на тротуаре");
-        return;
-      }
+    if (item.requiresSidewalk && tile.base !== TILE_BASE.SIDEWALK) {
+      errors.push("Можно строить только на тротуаре");
+      return;
     }
 
-    if (item.requiresGrass) {
-      if (tile.base !== TILE_BASE.GRASS) {
-        errors.push("Можно ставить только на траву");
-        return;
-      }
+    if (item.requiresGrass && tile.base !== TILE_BASE.GRASS) {
+      errors.push("Можно ставить только на траву");
+      return;
     }
 
-    if (item.requiresNearRoad) {
-      if (!this._isAdjacentToRoad(x, z)) {
-        errors.push("Светофор должен стоять рядом с дорогой");
-        return;
-      }
+    if (item.requiresNearRoad && !this._isAdjacentToRoad(x, z)) {
+      errors.push("Светофор должен стоять рядом с дорогой");
+      return;
     }
 
     if (tile.overlay !== TILE_OVERLAY.NONE) {
@@ -963,68 +747,93 @@ class BuildSystemClass {
   }
 
   /**
-   * Проверка площадки: парковка и похожие объекты.
-   *
-   * @private
-   * @param {object} item
-   * @param {number} x
-   * @param {number} z
-   * @param {{width:number, depth:number}} footprint
-   * @param {Array<string>} errors
+   * Проезд 1×1: ставится между гаражом и дорогой.
    */
-  _validateFootprintBase(item, x, z, footprint, errors) {
-    const canPlace = MapGrid.canPlaceFootprint(
-      x,
-      z,
-      footprint.width,
-      footprint.depth,
-      {
-        allowWater: false
-      }
-    );
+  _validateDriveway(x, z, tile, errors) {
+    if (tile.objectId || tile.base === TILE_BASE.BUILDING) {
+      errors.push("Проезд нельзя ставить на здание");
+      return;
+    }
 
-    if (!canPlace) {
+    if (tile.base === TILE_BASE.WATER) {
+      errors.push("Проезд нельзя ставить на воду");
+      return;
+    }
+
+    if (tile.base === TILE_BASE.ROAD || tile.base === TILE_BASE.ROAD_BRIDGE) {
+      errors.push("Здесь уже дорога — проезд не нужен");
+      return;
+    }
+
+    if (tile.overlay === TILE_OVERLAY.DRIVEWAY) {
+      errors.push("Здесь уже есть проезд");
+      return;
+    }
+
+    if (tile.overlay !== TILE_OVERLAY.NONE) {
+      errors.push("Клетка занята другим объектом");
+      return;
+    }
+
+    if (!this._hasVehicleAccess(x, z)) {
+      errors.push("Проезд должен примыкать к дороге или другому проезду");
+    }
+  }
+
+  _hasVehicleAccess(x, z) {
+    for (const neighbor of MapGrid.getNeighbors4(x, z)) {
+      const tile = MapGrid.getTile(neighbor.x, neighbor.z);
+
+      if (!tile) {
+        continue;
+      }
+
+      if (
+        tile.base === TILE_BASE.ROAD ||
+        tile.base === TILE_BASE.ROAD_BRIDGE ||
+        tile.base === TILE_BASE.PARKING ||
+        tile.overlay === TILE_OVERLAY.DRIVEWAY
+      ) {
+        return true;
+      }
+    }
+
+    return false;
+  }
+
+  _validateFootprintBase(x, z, footprint, errors) {
+    if (
+      !MapGrid.canPlaceFootprint(x, z, footprint.width, footprint.depth, {
+        allowWater: false
+      })
+    ) {
       errors.push("Недостаточно свободного места");
     }
   }
 
-  /**
-   * Проверка здания.
-   *
-   * @private
-   * @param {object} item
-   * @param {number} x
-   * @param {number} z
-   * @param {{width:number, depth:number}} footprint
-   * @param {Array<string>} warnings
-   * @param {Array<string>} errors
-   */
-  _validateBuilding(item, x, z, footprint, warnings, errors) {
-    const canPlace = MapGrid.canPlaceFootprint(
-      x,
-      z,
-      footprint.width,
-      footprint.depth,
-      {
+  _validateBuilding(x, z, footprint, warnings, errors) {
+    if (
+      !MapGrid.canPlaceFootprint(x, z, footprint.width, footprint.depth, {
         allowWater: false
-      }
-    );
-
-    if (!canPlace) {
+      })
+    ) {
       errors.push("Недостаточно свободного места");
       return;
     }
 
-    // Предупреждения о двери и гараже.
-    // По дизайн-документу при строительстве игроком
-    // это не блокирует строительство, а только поясняет.
+    // Здание не может стоять в соседней клетке с дорогой.
+    if (this._footprintTouchesRoad(x, z, footprint)) {
+      errors.push("Здание не может стоять вплотную к дороге — оставьте клетку под проезд");
+      return;
+    }
+
     const door = this._estimateDoorPosition(x, z, footprint);
     const garage = this._estimateGaragePosition(x, z, footprint);
 
     if (door) {
       const doorTile = MapGrid.getTile(door.x, door.z);
 
-      if (!doorTile || doorTile.base !== TILE_BASE.SIDEWALK) {
+      if (!doorTile || !MapGrid.isWalkable(door.x, door.z)) {
         warnings.push("Дверь не соединена с тротуаром");
       }
     }
@@ -1032,56 +841,55 @@ class BuildSystemClass {
     if (garage) {
       const garageTile = MapGrid.getTile(garage.x, garage.z);
 
-      const garageConnected =
-        garageTile &&
-        (
-          garageTile.base === TILE_BASE.ROAD ||
-          garageTile.base === TILE_BASE.ROAD_BRIDGE ||
-          garageTile.base === TILE_BASE.PARKING
-        );
-
-      if (!garageConnected) {
-        warnings.push("Гараж не соединён с дорогой");
+      if (!garageTile || garageTile.overlay !== TILE_OVERLAY.DRIVEWAY) {
+        warnings.push("Гараж должен выходить на проезд 1×1");
+      } else if (!this._hasVehicleAccess(garage.x, garage.z)) {
+        warnings.push("Проезд у гаража не доходит до дороги");
       }
     }
   }
 
-  /**
-   * Проверка парка.
-   *
-   * @private
-   * @param {object} item
-   * @param {number} x
-   * @param {number} z
-   * @param {{width:number, depth:number}} footprint
-   * @param {Array<string>} errors
-   */
-  _validatePark(item, x, z, footprint, errors) {
-    const canPlace = MapGrid.canPlaceFootprint(
-      x,
-      z,
-      footprint.width,
-      footprint.depth,
-      {
-        allowWater: false
-      }
-    );
+  _footprintTouchesRoad(x, z, footprint) {
+    const inside = new Set();
 
-    if (!canPlace) {
+    for (const point of this._getFootprintTiles(x, z, footprint.width, footprint.depth)) {
+      inside.add(`${point.x},${point.z}`);
+    }
+
+    for (const point of inside) {
+      const [px, pz] = point.split(",").map(Number);
+
+      for (const neighbor of MapGrid.getNeighbors8(px, pz)) {
+        if (inside.has(`${neighbor.x},${neighbor.z}`)) {
+          continue;
+        }
+
+        const tile = MapGrid.getTile(neighbor.x, neighbor.z);
+
+        if (!tile) {
+          continue;
+        }
+
+        if (tile.base === TILE_BASE.ROAD || tile.base === TILE_BASE.ROAD_BRIDGE) {
+          return true;
+        }
+      }
+    }
+
+    return false;
+  }
+
+  _validatePark(x, z, footprint, errors) {
+    if (
+      !MapGrid.canPlaceFootprint(x, z, footprint.width, footprint.depth, {
+        allowWater: false
+      })
+    ) {
       errors.push("Недостаточно свободного места для парка");
     }
   }
 
-  /**
-   * Проверка автобусной остановки.
-   *
-   * @private
-   * @param {object} item
-   * @param {number} x
-   * @param {number} z
-   * @param {Array<string>} errors
-   */
-  _validateBusStop(item, x, z, errors) {
+  _validateBusStop(x, z, errors) {
     const tile = MapGrid.getTile(x, z);
 
     if (!tile) {
@@ -1099,20 +907,7 @@ class BuildSystemClass {
     }
   }
 
-  /**
-   * Проверка причала.
-   *
-   * Причал 2×1:
-   * одна клетка тротуара и одна клетка воды.
-   *
-   * @private
-   * @param {object} item
-   * @param {number} x
-   * @param {number} z
-   * @param {{width:number, depth:number}} footprint
-   * @param {Array<string>} errors
-   */
-  _validateDock(item, x, z, footprint, errors) {
+  _validateDock(x, z, footprint, errors) {
     const tiles = this._getFootprintTiles(x, z, footprint.width, footprint.depth);
 
     if (tiles.length < 2) {
@@ -1131,20 +926,17 @@ class BuildSystemClass {
         return;
       }
 
+      if (tile.objectId) {
+        errors.push("Клетка занята объектом");
+        return;
+      }
+
       if (tile.base === TILE_BASE.WATER) {
         hasWater = true;
       }
 
-      if (
-        tile.base === TILE_BASE.GRASS ||
-        tile.base === TILE_BASE.SIDEWALK
-      ) {
+      if (tile.base === TILE_BASE.GRASS || tile.base === TILE_BASE.SIDEWALK) {
         hasLand = true;
-      }
-
-      if (tile.objectId) {
-        errors.push("Клетка занята объектом");
-        return;
       }
     }
 
@@ -1153,18 +945,10 @@ class BuildSystemClass {
     }
 
     if (!hasLand) {
-      errors.push("Причал должен включать берег/тротуар");
+      errors.push("Причал должен включать берег");
     }
   }
 
-  /**
-   * Проверка сноса.
-   *
-   * @private
-   * @param {number} x
-   * @param {number} z
-   * @param {Array<string>} errors
-   */
   _validateDemolish(x, z, errors) {
     const tile = MapGrid.getTile(x, z);
 
@@ -1183,22 +967,17 @@ class BuildSystemClass {
     }
   }
 
-  /**
-   * Фактическое размещение предмета.
-   *
-   * @private
-   * @param {object} item
-   * @param {number} x
-   * @param {number} z
-   * @returns {boolean}
-   */
+  // ==========================================================
+  // Размещение
+  // ==========================================================
+
   _placeItem(item, x, z) {
     switch (item.kind) {
       case BUILD_KIND.TILE_BASE:
-        return this._placeTileBase(item, x, z);
+        return MapGrid.setBase(x, z, item.base);
 
       case BUILD_KIND.ROAD_SEGMENT:
-        return this._placeRoadSegment(item, x, z);
+        return this._placeRoadSegment(x, z);
 
       case BUILD_KIND.OVERLAY:
         return this._placeOverlay(item, x, z);
@@ -1210,13 +989,13 @@ class BuildSystemClass {
         return this._placeBuilding(item, x, z);
 
       case BUILD_KIND.PARK:
-        return this._placePark(item, x, z);
+        return this._placePark(x, z);
 
       case BUILD_KIND.BUS_STOP:
-        return this._placeBusStop(item, x, z);
+        return this._placeBusStop(x, z);
 
       case BUILD_KIND.DOCK:
-        return this._placeDock(item, x, z);
+        return this._placeDock(x, z);
 
       case BUILD_KIND.DEMOLISH:
         return this._placeDemolish(x, z);
@@ -1226,36 +1005,12 @@ class BuildSystemClass {
     }
   }
 
-  /**
-   * Разместить базовую клетку.
-   *
-   * @private
-   * @param {object} item
-   * @param {number} x
-   * @param {number} z
-   * @returns {boolean}
-   */
-  _placeTileBase(item, x, z) {
-    return MapGrid.setBase(x, z, item.base);
-  }
-
-  /**
-   * Разместить сегмент дороги.
-   *
-   * @private
-   * @param {object} item
-   * @param {number} x
-   * @param {number} z
-   * @returns {boolean}
-   */
-  _placeRoadSegment(item, x, z) {
-    const footprint = this.getItemFootprint(item);
+  _placeRoadSegment(x, z) {
+    const footprint = this.getItemFootprint(this.currentItem);
     const tiles = this._getFootprintTiles(x, z, footprint.width, footprint.depth);
 
     for (const point of tiles) {
-      MapGrid.setBase(point.x, point.z, TILE_BASE.ROAD, {
-        silent: true
-      });
+      MapGrid.setBase(point.x, point.z, TILE_BASE.ROAD, { silent: true });
     }
 
     EventBus.emit(EVENTS.MAP.ROAD_NETWORK_CHANGED, {
@@ -1268,38 +1023,24 @@ class BuildSystemClass {
     return true;
   }
 
-  /**
-   * Разместить верхний объект.
-   *
-   * @private
-   * @param {object} item
-   * @param {number} x
-   * @param {number} z
-   * @returns {boolean}
-   */
   _placeOverlay(item, x, z) {
-    return MapGrid.setOverlay(x, z, item.overlay, {
+    const placed = MapGrid.setOverlay(x, z, item.overlay, {
       objectId: `${item.id}_${x}_${z}`
     });
+
+    if (placed && item.overlay === TILE_OVERLAY.DRIVEWAY) {
+      EventBus.emit(EVENTS.MAP.ROAD_NETWORK_CHANGED, { x, z, width: 1, depth: 1 });
+    }
+
+    return placed;
   }
 
-  /**
-   * Разместить площадку с базовым типом.
-   *
-   * @private
-   * @param {object} item
-   * @param {number} x
-   * @param {number} z
-   * @returns {boolean}
-   */
   _placeFootprintBase(item, x, z) {
     const footprint = this.getItemFootprint(item);
     const tiles = this._getFootprintTiles(x, z, footprint.width, footprint.depth);
 
     for (const point of tiles) {
-      MapGrid.setBase(point.x, point.z, item.base, {
-        silent: true
-      });
+      MapGrid.setBase(point.x, point.z, item.base, { silent: true });
     }
 
     EventBus.emit(EVENTS.MAP.TERRAIN_CHANGED, {
@@ -1313,27 +1054,11 @@ class BuildSystemClass {
     return true;
   }
 
-  /**
-   * Разместить здание.
-   *
-   * @private
-   * @param {object} item
-   * @param {number} x
-   * @param {number} z
-   * @returns {boolean}
-   */
   _placeBuilding(item, x, z) {
-    const building = BuildingRegistry.placeBuilding(
-      item.buildingType,
-      x,
-      z,
-      {
-        rotation: this.rotation,
-        level: item.buildingType === "typography"
-          ? this.typographyLevel
-          : 1
-      }
-    );
+    const building = BuildingRegistry.placeBuilding(item.buildingType, x, z, {
+      rotation: this.rotation,
+      level: item.buildingType === "typography" ? this.typographyLevel : 1
+    });
 
     if (!building) {
       return false;
@@ -1344,66 +1069,17 @@ class BuildSystemClass {
     return true;
   }
 
-  /**
-   * Разместить парк.
-   *
-   * @private
-   * @param {object} item
-   * @param {number} x
-   * @param {number} z
-   * @returns {boolean}
-   */
-  _placePark(item, x, z) {
-    const footprint = this.getItemFootprint(item);
+  _placePark(x, z) {
+    const park = WorldGenerator.buildPark(x, z, `park_${x}_${z}`);
 
-    // Основа парка.
-    MapGrid.fillRect(x, z, footprint.width, footprint.depth, TILE_BASE.PARK);
+    BuildingRegistry.registerBuilding(park, { skipMapGrid: true });
 
-    // Тротуар крест-накрест внутри парка.
-    const centerX = x + Math.floor(footprint.width / 2);
-    const centerZ = z + Math.floor(footprint.depth / 2);
-
-    for (let dx = 0; dx < footprint.width; dx += 1) {
-      MapGrid.setBase(x + dx, centerZ, TILE_BASE.SIDEWALK, {
-        silent: true
-      });
-    }
-
-    for (let dz = 0; dz < footprint.depth; dz += 1) {
-      MapGrid.setBase(centerX, z + dz, TILE_BASE.SIDEWALK, {
-        silent: true
-      });
-    }
-
-    // Регистрируем парк как объект.
-    BuildingRegistry.registerBuilding(
-      {
-        id: `park_${x}_${z}`,
-        type: "park",
-        x,
-        z,
-        width: footprint.width,
-        depth: footprint.depth,
-        rotation: this.rotation
-      },
-      {
-        skipMapGrid: true
-      }
-    );
+    EventBus.emit(EVENTS.MAP.TERRAIN_CHANGED, { reason: "park", x, z });
 
     return true;
   }
 
-  /**
-   * Разместить автобусную остановку.
-   *
-   * @private
-   * @param {object} item
-   * @param {number} x
-   * @param {number} z
-   * @returns {boolean}
-   */
-  _placeBusStop(item, x, z) {
+  _placeBusStop(x, z) {
     const placed = MapGrid.setOverlay(x, z, TILE_OVERLAY.BUS_STOP, {
       objectId: `busStop_${x}_${z}`
     });
@@ -1423,34 +1099,20 @@ class BuildSystemClass {
         rotation: this.rotation,
         isStop: true
       },
-      {
-        skipMapGrid: true
-      }
+      { skipMapGrid: true }
     );
 
     return true;
   }
 
-  /**
-   * Разместить причал.
-   *
-   * @private
-   * @param {object} item
-   * @param {number} x
-   * @param {number} z
-   * @returns {boolean}
-   */
-  _placeDock(item, x, z) {
-    const footprint = this.getItemFootprint(item);
+  _placeDock(x, z) {
+    const footprint = this.getItemFootprint(this.currentItem);
     const tiles = this._getFootprintTiles(x, z, footprint.width, footprint.depth);
 
     if (tiles.length < 2) {
       return false;
     }
 
-    // Упрощённо размечаем причал:
-    // водные клетки получают воду и оверлей причала,
-    // береговые клетки превращаются в тротуар.
     for (const point of tiles) {
       const tile = MapGrid.getTile(point.x, point.z);
 
@@ -1464,9 +1126,7 @@ class BuildSystemClass {
           silent: true
         });
       } else {
-        MapGrid.setBase(point.x, point.z, TILE_BASE.SIDEWALK, {
-          silent: true
-        });
+        MapGrid.setBase(point.x, point.z, TILE_BASE.SIDEWALK, { silent: true });
 
         MapGrid.setOverlay(point.x, point.z, TILE_OVERLAY.DOCK_SIDE, {
           objectId: `dockSide_${point.x}_${point.z}`,
@@ -1486,29 +1146,14 @@ class BuildSystemClass {
         rotation: this.rotation,
         isStop: true
       },
-      {
-        skipMapGrid: true
-      }
+      { skipMapGrid: true }
     );
 
-    EventBus.emit(EVENTS.MAP.WATER_NETWORK_CHANGED, {
-      x,
-      z,
-      width: footprint.width,
-      depth: footprint.depth
-    });
+    EventBus.emit(EVENTS.MAP.WATER_NETWORK_CHANGED, { x, z });
 
     return true;
   }
 
-  /**
-   * Снос объекта.
-   *
-   * @private
-   * @param {number} x
-   * @param {number} z
-   * @returns {boolean}
-   */
   _placeDemolish(x, z) {
     const tile = MapGrid.getTile(x, z);
 
@@ -1516,7 +1161,6 @@ class BuildSystemClass {
       return false;
     }
 
-    // Если на клетке здание, сносим через реестр зданий.
     if (tile.objectId) {
       const building = BuildingRegistry.getBuilding(tile.objectId);
 
@@ -1526,42 +1170,34 @@ class BuildSystemClass {
         MapGrid.removeObject(tile.objectId);
       }
 
-      EventBus.emit(EVENTS.BUILD.OBJECT_DEMOLISHED, {
-        x,
-        z,
-        objectId: tile.objectId
-      });
+      EventBus.emit(EVENTS.BUILD.OBJECT_DEMOLISHED, { x, z, objectId: tile.objectId });
 
       return true;
     }
 
-    // Если есть верхний объект, убираем его.
     if (tile.overlay !== TILE_OVERLAY.NONE) {
+      const previous = tile.overlay;
+
       MapGrid.setOverlay(x, z, TILE_OVERLAY.NONE, {
         objectId: null,
         silent: true
       });
 
-      EventBus.emit(EVENTS.BUILD.OBJECT_DEMOLISHED, {
-        x,
-        z,
-        overlay: tile.overlay
-      });
+      if (previous === TILE_OVERLAY.DRIVEWAY) {
+        EventBus.emit(EVENTS.MAP.ROAD_NETWORK_CHANGED, { x, z, width: 1, depth: 1 });
+      }
+
+      EventBus.emit(EVENTS.BUILD.OBJECT_DEMOLISHED, { x, z, overlay: previous });
 
       return true;
     }
 
-    // Если базовое покрытие не трава, возвращаем траву.
     if (tile.base !== TILE_BASE.GRASS) {
-      MapGrid.setBase(x, z, TILE_BASE.GRASS, {
-        silent: true
-      });
+      const previous = tile.base;
 
-      EventBus.emit(EVENTS.BUILD.OBJECT_DEMOLISHED, {
-        x,
-        z,
-        base: tile.base
-      });
+      MapGrid.setBase(x, z, TILE_BASE.GRASS, { silent: true });
+
+      EventBus.emit(EVENTS.BUILD.OBJECT_DEMOLISHED, { x, z, base: previous });
 
       return true;
     }
@@ -1569,51 +1205,29 @@ class BuildSystemClass {
     return false;
   }
 
-  /**
-   * Получить клетки прямоугольника.
-   *
-   * @private
-   * @param {number} x
-   * @param {number} z
-   * @param {number} width
-   * @param {number} depth
-   * @returns {Array<{x:number, z:number}>}
-   */
+  // ==========================================================
+  // Вспомогательные
+  // ==========================================================
+
   _getFootprintTiles(x, z, width, depth) {
     const tiles = [];
 
     for (let dz = 0; dz < depth; dz += 1) {
       for (let dx = 0; dx < width; dx += 1) {
-        tiles.push({
-          x: x + dx,
-          z: z + dz
-        });
+        tiles.push({ x: x + dx, z: z + dz });
       }
     }
 
     return tiles;
   }
 
-  /**
-   * Проверить, есть ли дорога рядом с клеткой.
-   *
-   * @private
-   * @param {number} x
-   * @param {number} z
-   * @returns {boolean}
-   */
   _isAdjacentToRoad(x, z) {
-    const neighbors = MapGrid.getNeighbors8(x, z);
-
-    for (const neighbor of neighbors) {
+    for (const neighbor of MapGrid.getNeighbors8(x, z)) {
       const tile = MapGrid.getTile(neighbor.x, neighbor.z);
 
       if (
         tile &&
-        (
-          tile.base === TILE_BASE.ROAD ||
-          tile.base === TILE_BASE.ROAD_BRIDGE
-        )
+        (tile.base === TILE_BASE.ROAD || tile.base === TILE_BASE.ROAD_BRIDGE)
       ) {
         return true;
       }
@@ -1622,44 +1236,38 @@ class BuildSystemClass {
     return false;
   }
 
-  /**
-   * Примерное положение двери для предупреждений.
-   *
-   * @private
-   * @param {number} x
-   * @param {number} z
-   * @param {{width:number, depth:number}} footprint
-   * @returns {{x:number, z:number}|null}
-   */
   _estimateDoorPosition(x, z, footprint) {
-    return {
-      x: x + Math.floor(footprint.width / 2),
-      z: z + footprint.depth
-    };
+    if (this.rotation === 90) {
+      return { x: x + footprint.width, z: z + Math.floor(footprint.depth / 2) };
+    }
+
+    if (this.rotation === 180) {
+      return { x: x + Math.floor(footprint.width / 2), z: z - 1 };
+    }
+
+    if (this.rotation === 270) {
+      return { x: x - 1, z: z + Math.floor(footprint.depth / 2) };
+    }
+
+    return { x: x + Math.floor(footprint.width / 2), z: z + footprint.depth };
   }
 
-  /**
-   * Примерное положение гаража для предупреждений.
-   *
-   * @private
-   * @param {number} x
-   * @param {number} z
-   * @param {{width:number, depth:number}} footprint
-   * @returns {{x:number, z:number}|null}
-   */
   _estimateGaragePosition(x, z, footprint) {
-    return {
-      x: x + Math.floor(footprint.width / 2),
-      z: z - 1
-    };
+    if (this.rotation === 90) {
+      return { x: x - 1, z: z + Math.floor(footprint.depth / 2) };
+    }
+
+    if (this.rotation === 180) {
+      return { x: x + Math.floor(footprint.width / 2), z: z + footprint.depth };
+    }
+
+    if (this.rotation === 270) {
+      return { x: x + footprint.width, z: z + Math.floor(footprint.depth / 2) };
+    }
+
+    return { x: x + Math.floor(footprint.width / 2), z: z - 1 };
   }
 
-  /**
-   * Отправить предупреждения о двери и гараже.
-   *
-   * @private
-   * @param {object} building
-   */
   _emitEntranceWarnings(building) {
     if (!building) {
       return;
@@ -1667,27 +1275,17 @@ class BuildSystemClass {
 
     const warnings = [];
 
-    if (building.door) {
-      const doorTile = MapGrid.getTile(building.door.x, building.door.z);
-
-      if (!doorTile || doorTile.base !== TILE_BASE.SIDEWALK) {
-        warnings.push("Дверь не соединена с тротуаром");
-      }
+    if (building.door && !MapGrid.isWalkable(building.door.x, building.door.z)) {
+      warnings.push("Дверь не соединена с тротуаром");
     }
 
     if (building.garage) {
-      const garageTile = MapGrid.getTile(building.garage.x, building.garage.z);
+      const tile = MapGrid.getTile(building.garage.x, building.garage.z);
 
-      const connected =
-        garageTile &&
-        (
-          garageTile.base === TILE_BASE.ROAD ||
-          garageTile.base === TILE_BASE.ROAD_BRIDGE ||
-          garageTile.base === TILE_BASE.PARKING
-        );
-
-      if (!connected) {
-        warnings.push("Гараж не соединён с дорогой");
+      if (!tile || tile.overlay !== TILE_OVERLAY.DRIVEWAY) {
+        warnings.push("Гараж должен выходить на проезд 1×1");
+      } else if (!this._hasVehicleAccess(building.garage.x, building.garage.z)) {
+        warnings.push("Проезд у гаража не доходит до дороги");
       }
     }
 
@@ -1700,13 +1298,6 @@ class BuildSystemClass {
     }
   }
 
-  /**
-   * Проверить, хватает ли токенов.
-   *
-   * @private
-   * @param {number} price
-   * @returns {boolean}
-   */
   _canAfford(price) {
     const tokens = this.wallet.getTokens();
 
@@ -1717,14 +1308,6 @@ class BuildSystemClass {
     return tokens >= price;
   }
 
-  /**
-   * Списать токены.
-   *
-   * @private
-   * @param {number} price
-   * @param {object} item
-   * @returns {boolean}
-   */
   _spend(price, item) {
     if (price <= 0) {
       return true;
@@ -1748,9 +1331,6 @@ class BuildSystemClass {
   }
 }
 
-/**
- * Единый экземпляр системы строительства.
- */
 export const BuildSystem = new BuildSystemClass();
 
 export default BuildSystem;
