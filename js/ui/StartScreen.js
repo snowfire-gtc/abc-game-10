@@ -1,6 +1,6 @@
 // ============================================================
 // БУКВОГРАД
-// Модуль 39: стартовое меню
+// Стартовое меню: компактная центральная карточка
 // Файл: js/ui/StartScreen.js
 // ============================================================
 
@@ -10,10 +10,7 @@ import EVENTS from "../core/EventNames.js";
 import TimeManager from "../core/TimeManager.js";
 import SaveManager from "../core/SaveManager.js";
 
-import UIManager, {
-  createElement,
-  clearElement
-} from "./UIManager.js";
+import UIManager, { createElement, clearElement } from "./UIManager.js";
 
 import MapGrid from "../world/MapGrid.js";
 import WorldGenerator from "../world/WorldGenerator.js";
@@ -27,6 +24,291 @@ import TransportSystem from "../transport/TransportSystem.js";
 import DisasterSystem from "../city/DisasterSystem.js";
 
 const DIFFICULTY_ORDER = ["sandbox", "normal", "hardcore"];
+
+const STYLE_ID = "bukvograd-start-screen-style";
+
+const PALETTE = {
+  amber: "#ffd34d",
+  amberDeep: "#ffb800",
+  ink: "#080c20",
+  surface: "rgba(18, 23, 44, 0.94)",
+  surfaceSoft: "rgba(255, 255, 255, 0.045)",
+  border: "rgba(255, 255, 255, 0.12)",
+  borderStrong: "rgba(255, 211, 77, 0.34)",
+  text: "#eef1f8",
+  muted: "rgba(238, 241, 248, 0.58)",
+  success: "#7dff9b",
+  danger: "#ff5d5d",
+  cyan: "#4fd6ff"
+};
+
+function injectStyle() {
+  if (document.getElementById(STYLE_ID)) {
+    return;
+  }
+
+  const style = document.createElement("style");
+  style.id = STYLE_ID;
+
+  style.textContent = `
+#loadingScreen.start-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  overflow: auto;
+  background:
+    radial-gradient(900px 520px at 22% 12%, rgba(79, 214, 255, 0.16), transparent 62%),
+    radial-gradient(760px 520px at 82% 84%, rgba(255, 211, 77, 0.14), transparent 60%),
+    linear-gradient(160deg, #070b1c 0%, #101736 52%, #070b1c 100%);
+}
+
+#loadingScreen.start-screen::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.5;
+  background-image:
+    linear-gradient(rgba(255,255,255,0.028) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255,255,255,0.028) 1px, transparent 1px);
+  background-size: 46px 46px;
+  mask-image: radial-gradient(circle at 50% 45%, #000 0%, transparent 76%);
+  -webkit-mask-image: radial-gradient(circle at 50% 45%, #000 0%, transparent 76%);
+}
+
+.start-shell {
+  position: relative;
+  width: min(430px, calc(100vw - 32px));
+  max-height: calc(100vh - 40px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+  padding: 22px 22px 18px;
+  border-radius: 20px;
+  background: ${PALETTE.surface};
+  border: 1px solid ${PALETTE.border};
+  box-shadow:
+    0 26px 70px rgba(0, 0, 0, 0.62),
+    0 0 0 1px rgba(255, 211, 77, 0.08) inset,
+    0 1px 0 rgba(255, 255, 255, 0.08) inset;
+  backdrop-filter: blur(14px);
+  animation: start-shell-in 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes start-shell-in {
+  from { opacity: 0; transform: translateY(16px) scale(0.975); }
+  to   { opacity: 1; transform: none; }
+}
+
+.start-shell::-webkit-scrollbar { width: 9px; }
+.start-shell::-webkit-scrollbar-track {
+  background: rgba(255, 255, 255, 0.04);
+  border-radius: 999px;
+}
+.start-shell::-webkit-scrollbar-thumb {
+  background: linear-gradient(${PALETTE.amber}, ${PALETTE.amberDeep});
+  border-radius: 999px;
+  border: 2px solid rgba(18, 23, 44, 0.94);
+}
+.start-shell::-webkit-scrollbar-thumb:hover { background: ${PALETTE.amber}; }
+.start-shell { scrollbar-width: thin; scrollbar-color: ${PALETTE.amberDeep} rgba(255,255,255,0.05); }
+
+.start-brand {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+
+.start-brand-name {
+  font-size: 27px;
+  font-weight: 900;
+  letter-spacing: 0.5px;
+  line-height: 1;
+  background: linear-gradient(96deg, ${PALETTE.amber} 0%, #fff3c4 46%, ${PALETTE.cyan} 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.start-tagline {
+  text-align: center;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: ${PALETTE.muted};
+  margin-top: -4px;
+}
+
+.start-block {
+  border-radius: 13px;
+  border: 1px solid ${PALETTE.border};
+  background: ${PALETTE.surfaceSoft};
+  padding: 11px 12px;
+}
+
+.start-block-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.start-block-title {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 1.1px;
+  text-transform: uppercase;
+  color: ${PALETTE.muted};
+}
+
+.start-stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 7px;
+}
+
+.start-stat {
+  border-radius: 10px;
+  padding: 7px 6px;
+  text-align: center;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.start-stat-value {
+  font-size: 16px;
+  font-weight: 900;
+  line-height: 1.15;
+}
+
+.start-stat-label {
+  font-size: 9.5px;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  color: ${PALETTE.muted};
+  margin-top: 2px;
+}
+
+.start-empty {
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: ${PALETTE.muted};
+  text-align: center;
+}
+
+.start-saved-at {
+  font-size: 10px;
+  color: ${PALETTE.muted};
+  text-align: center;
+  margin-top: 7px;
+}
+
+.start-difficulty-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.start-difficulty-grid .btn {
+  width: 100%;
+  padding: 8px 4px;
+  font-size: 11.5px;
+  font-weight: 700;
+  border-radius: 9px;
+}
+
+.start-difficulty-hint {
+  margin-top: 8px;
+  min-height: 30px;
+  font-size: 10.5px;
+  line-height: 1.4;
+  text-align: center;
+  color: ${PALETTE.muted};
+}
+
+.start-actions {
+  display: grid;
+  gap: 8px;
+}
+
+.start-actions .btn {
+  width: 100%;
+  padding: 11px 12px;
+  font-size: 13.5px;
+  font-weight: 800;
+  border-radius: 11px;
+}
+
+.start-primary {
+  background: linear-gradient(100deg, ${PALETTE.amber} 0%, ${PALETTE.amberDeep} 100%) !important;
+  color: ${PALETTE.ink} !important;
+  border-color: ${PALETTE.amberDeep} !important;
+  box-shadow: 0 8px 22px rgba(255, 184, 0, 0.26);
+}
+
+.start-primary:hover:not(:disabled) {
+  filter: brightness(1.07);
+  box-shadow: 0 10px 26px rgba(255, 184, 0, 0.34);
+}
+
+.start-progress-track {
+  width: 100%;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+
+.start-progress-fill {
+  width: 0%;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, ${PALETTE.cyan}, ${PALETTE.amber});
+  transition: width 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.start-progress-text {
+  font-size: 10.5px;
+  text-align: center;
+  color: ${PALETTE.muted};
+  min-height: 14px;
+}
+
+.start-error {
+  font-size: 11px;
+  line-height: 1.4;
+  text-align: center;
+  color: ${PALETTE.danger};
+  border: 1px solid rgba(255, 93, 93, 0.34);
+  background: rgba(255, 93, 93, 0.1);
+  border-radius: 10px;
+  padding: 8px 10px;
+}
+
+.start-version {
+  font-size: 10px;
+  letter-spacing: 1.4px;
+  text-transform: uppercase;
+  text-align: center;
+  color: rgba(238, 241, 248, 0.36);
+}
+
+@media (max-height: 620px) {
+  .start-shell { gap: 10px; padding: 16px 16px 14px; }
+  .start-brand-name { font-size: 23px; }
+  .start-tagline { display: none; }
+}
+`;
+
+  document.head.appendChild(style);
+}
 
 class StartScreenClass {
   constructor() {
@@ -52,6 +334,8 @@ class StartScreenClass {
       console.warn("[StartScreen] Контейнер стартового экрана не найден.");
       return false;
     }
+
+    injectStyle();
 
     this._registerCoreSaveProviders();
     this._build(container);
@@ -101,10 +385,9 @@ class StartScreenClass {
       {
         serialize: () => EntityManager.serialize(),
         deserialize: (data) => EntityManager.deserialize(data),
-        getSummary: () => {
-          const population = LetterSystem.getPopulationSummary();
-          return { residents: population.active };
-        }
+        getSummary: () => ({
+          residents: LetterSystem.getPopulationSummary().active
+        })
       },
       { priority: 120 }
     );
@@ -121,42 +404,37 @@ class StartScreenClass {
     this._coreProvidersRegistered = true;
   }
 
+  // ==========================================================
+  // Компоновка: одна компактная карточка по центру
+  // ==========================================================
+
   _build(container) {
     clearElement(container);
 
-    const logo = createElement(
-      "div",
-      {
-        className: "row",
-        style: { gap: "14px", alignItems: "center" }
-      },
-      [
-        this._createLogo(72),
-        createElement("div", { className: "logo", text: "Буквоград" })
-      ]
-    );
+    container.className = "loading-screen start-screen";
 
-    const subtitle = createElement("div", {
-      className: "muted",
+    const shell = createElement("div", { className: "start-shell" });
+    this.elements.shell = shell;
+
+    // Бренд -----------------------------------------------------
+    const brand = createElement("div", { className: "start-brand" }, [
+      this._createLogo(52),
+      createElement("div", { className: "start-brand-name", text: "Буквоград" })
+    ]);
+
+    const tagline = createElement("div", {
+      className: "start-tagline",
       text: "Город живого алфавита · градостроительный симулятор"
     });
 
-    this.elements.saveCard = createElement("div", {
-      style: {
-        background: "rgba(255,255,255,0.04)",
-        border: "1px solid rgba(255,255,255,0.12)",
-        borderRadius: "14px",
-        padding: "12px 14px",
-        minWidth: "min(460px, 86vw)",
-        boxShadow: "0 8px 24px rgba(0,0,0,0.35)"
-      }
-    });
+    // Сохранённый город ----------------------------------------
+    this.elements.saveCard = createElement("div", { className: "start-block" });
 
+    // Сложность -------------------------------------------------
     this.difficultyButtons.clear();
 
-    const difficultyRow = createElement("div", {
-      className: "row",
-      style: { gap: "8px", flexWrap: "wrap", justifyContent: "center" }
+    const difficultyGrid = createElement("div", {
+      className: "start-difficulty-grid"
     });
 
     for (const id of DIFFICULTY_ORDER) {
@@ -175,30 +453,30 @@ class StartScreenClass {
       UIManager.attachTooltip(button, difficulty.description);
 
       this.difficultyButtons.set(id, button);
-      difficultyRow.appendChild(button);
+      difficultyGrid.appendChild(button);
     }
 
     this.elements.difficultyHint = createElement("div", {
-      className: "muted small",
+      className: "start-difficulty-hint",
       text: ""
     });
 
-    const difficultyBlock = createElement(
-      "div",
-      {
-        className: "col",
-        style: { alignItems: "center", gap: "6px" }
-      },
-      [
-        createElement("div", { className: "small muted", text: "Сложность" }),
-        difficultyRow,
-        this.elements.difficultyHint
-      ]
-    );
+    const difficultyBlock = createElement("div", { className: "start-block" }, [
+      createElement("div", { className: "start-block-head" }, [
+        createElement("span", {
+          className: "start-block-title",
+          text: "Сложность"
+        })
+      ]),
+      difficultyGrid,
+      this.elements.difficultyHint
+    ]);
 
+    // Действия --------------------------------------------------
     this.elements.foundButton = UIManager.createButton({
       label: CONFIG.START_MENU.buttons.foundCity,
       active: true,
+      className: "start-primary",
       onClick: () => this.foundCity()
     });
 
@@ -207,49 +485,47 @@ class StartScreenClass {
       onClick: () => this.restoreCity()
     });
 
-    const actions = createElement(
-      "div",
-      {
-        className: "row",
-        style: { gap: "10px", flexWrap: "wrap", justifyContent: "center" }
-      },
-      [this.elements.foundButton, this.elements.restoreButton]
-    );
+    const actions = createElement("div", { className: "start-actions" }, [
+      this.elements.foundButton,
+      this.elements.restoreButton
+    ]);
+
+    // Прогресс --------------------------------------------------
+    this.elements.progressFill = createElement("div", {
+      className: "start-progress-fill"
+    });
+
+    const progressTrack = createElement("div", {
+      className: "start-progress-track"
+    }, [this.elements.progressFill]);
 
     this.elements.progressText = createElement("div", {
-      className: "loading-text",
+      className: "start-progress-text",
       text: "Выберите сложность и основать город"
     });
 
-    this.elements.progressFill = createElement("div", {
-      className: "loading-fill"
-    });
-
-    const progressBar = createElement("div", { className: "loading-bar" }, [
-      this.elements.progressFill
-    ]);
-
     this.elements.error = createElement("div", {
-      className: "loading-error",
+      className: "start-error",
       text: ""
     });
-
     this.elements.error.hidden = true;
 
     const version = createElement("div", {
-      className: "muted small",
+      className: "start-version",
       text: "Версия " + CONFIG.VERSION
     });
 
-    container.appendChild(logo);
-    container.appendChild(subtitle);
-    container.appendChild(this.elements.saveCard);
-    container.appendChild(difficultyBlock);
-    container.appendChild(actions);
-    container.appendChild(progressBar);
-    container.appendChild(this.elements.progressText);
-    container.appendChild(this.elements.error);
-    container.appendChild(version);
+    shell.appendChild(brand);
+    shell.appendChild(tagline);
+    shell.appendChild(this.elements.saveCard);
+    shell.appendChild(difficultyBlock);
+    shell.appendChild(actions);
+    shell.appendChild(progressTrack);
+    shell.appendChild(this.elements.progressText);
+    shell.appendChild(this.elements.error);
+    shell.appendChild(version);
+
+    container.appendChild(shell);
 
     UIManager.containers.loadingText = this.elements.progressText;
     UIManager.containers.loadingFill = this.elements.progressFill;
@@ -264,6 +540,8 @@ class StartScreenClass {
     svg.setAttribute("width", String(size));
     svg.setAttribute("height", String(size));
     svg.setAttribute("aria-label", "Буквоград");
+    svg.style.flexShrink = "0";
+    svg.style.filter = "drop-shadow(0 6px 16px rgba(255,184,0,0.32))";
 
     const defs = document.createElementNS(ns, "defs");
 
@@ -276,11 +554,11 @@ class StartScreenClass {
 
     const stopA = document.createElementNS(ns, "stop");
     stopA.setAttribute("offset", "0%");
-    stopA.setAttribute("stop-color", "#ffd34d");
+    stopA.setAttribute("stop-color", PALETTE.amber);
 
     const stopB = document.createElementNS(ns, "stop");
     stopB.setAttribute("offset", "100%");
-    stopB.setAttribute("stop-color", "#ffb800");
+    stopB.setAttribute("stop-color", PALETTE.amberDeep);
 
     gradient.appendChild(stopA);
     gradient.appendChild(stopB);
@@ -288,10 +566,7 @@ class StartScreenClass {
     svg.appendChild(defs);
 
     const hexagon = document.createElementNS(ns, "polygon");
-    hexagon.setAttribute(
-      "points",
-      "32,3 57,17.5 57,46.5 32,61 7,46.5 7,17.5"
-    );
+    hexagon.setAttribute("points", "32,3 57,17.5 57,46.5 32,61 7,46.5 7,17.5");
     hexagon.setAttribute("fill", "url(#bukvogradStartLogoFill)");
     hexagon.setAttribute("stroke", "#2c3a66");
     hexagon.setAttribute("stroke-width", "2");
@@ -328,20 +603,38 @@ class StartScreenClass {
     return svg;
   }
 
+  // ==========================================================
+  // Карточка сохранения
+  // ==========================================================
+
   refreshSaveInfo() {
-    if (!this.elements.saveCard) {
+    const card = this.elements.saveCard;
+
+    if (!card) {
       return;
     }
 
-    clearElement(this.elements.saveCard);
+    clearElement(card);
 
     const info = SaveManager.getSaveInfo();
 
+    card.appendChild(
+      createElement("div", { className: "start-block-head" }, [
+        createElement("span", {
+          className: "start-block-title",
+          text: "Сохранённый город"
+        }),
+        info
+          ? UIManager.createBadge("v" + (info.version || CONFIG.VERSION), true)
+          : null
+      ].filter(Boolean))
+    );
+
     if (!info) {
-      this.elements.saveCard.appendChild(
+      card.appendChild(
         createElement("div", {
-          className: "muted small",
-          text: "Сохранённый город не найден. Основать новый город?"
+          className: "start-empty",
+          text: "Сохранения нет. Основать новый город?"
         })
       );
 
@@ -354,47 +647,28 @@ class StartScreenClass {
 
     const summary = info.summary || {};
 
-    const residents = Number.isFinite(summary.residents)
-      ? summary.residents
-      : 0;
-
-    const words = Number.isFinite(summary.wordsTotal)
-      ? summary.wordsTotal
-      : 0;
-
-    const tokensText = summary.tokensInfinite
+    const residents = Number.isFinite(summary.residents) ? summary.residents : 0;
+    const words = Number.isFinite(summary.wordsTotal) ? summary.wordsTotal : 0;
+    const tokens = summary.tokensInfinite
       ? "∞"
       : UIManager.formatTokens(summary.tokens || 0);
 
-    const title = createElement(
-      "div",
-      {
-        className: "row",
-        style: { justifyContent: "space-between", width: "100%" }
-      },
-      [
-        createElement("strong", { text: "Сохранённый город" }),
-        UIManager.createBadge("v" + (info.version || CONFIG.VERSION), true)
-      ]
-    );
-
-    const rows = UIManager.createDataBlock([
-      { label: "Жителей", value: UIManager.formatNumber(residents) },
-      { label: "Слов собрано", value: UIManager.formatNumber(words) },
-      { label: "Токенов", value: tokensText + "₮" }
+    const stats = createElement("div", { className: "start-stats" }, [
+      this._stat(UIManager.formatNumber(residents), "жителей", PALETTE.cyan),
+      this._stat(UIManager.formatNumber(words), "слов", PALETTE.success),
+      this._stat(tokens + "₮", "токенов", PALETTE.amber)
     ]);
 
-    this.elements.saveCard.appendChild(title);
-    this.elements.saveCard.appendChild(rows);
+    card.appendChild(stats);
 
     if (info.savedAt) {
       const date = new Date(info.savedAt);
 
       if (!Number.isNaN(date.getTime())) {
-        this.elements.saveCard.appendChild(
+        card.appendChild(
           createElement("div", {
-            className: "muted small",
-            text: "Сохранено: " + date.toLocaleString("ru-RU")
+            className: "start-saved-at",
+            text: date.toLocaleString("ru-RU")
           })
         );
       }
@@ -404,6 +678,21 @@ class StartScreenClass {
       this.elements.restoreButton.disabled = this.busy;
     }
   }
+
+  _stat(value, label, hue) {
+    return createElement("div", { className: "start-stat" }, [
+      createElement("div", {
+        className: "start-stat-value",
+        text: value,
+        style: { color: hue }
+      }),
+      createElement("div", { className: "start-stat-label", text: label })
+    ]);
+  }
+
+  // ==========================================================
+  // Сложность
+  // ==========================================================
 
   selectDifficulty(difficultyId) {
     if (this.busy) {
@@ -440,6 +729,10 @@ class StartScreenClass {
         : "";
     }
   }
+
+  // ==========================================================
+  // Показ и скрытие
+  // ==========================================================
 
   show() {
     UIManager.showLoading();
@@ -478,21 +771,25 @@ class StartScreenClass {
     EventBus.emit(EVENTS.START_MENU.CLOSED, {});
   }
 
+  // ==========================================================
+  // Основание города
+  // ==========================================================
+
   foundCity() {
     if (this.busy) {
       return;
     }
 
+    const difficultyId = this.difficultyId;
+
     EventBus.emit(EVENTS.START_MENU.FOUND_CITY_CLICKED, {
-      difficulty: this.difficultyId
+      difficulty: difficultyId
     });
 
     if (typeof this._handlers.foundCity === "function") {
-      this._handlers.foundCity(this.difficultyId);
+      this._handlers.foundCity(difficultyId);
       return;
     }
-
-    const difficultyId = this.difficultyId;
 
     const steps = [
       {
@@ -514,7 +811,7 @@ class StartScreenClass {
         }
       },
       {
-        label: "Проверка входов, станков и маршрутов…",
+        label: "Проверка депо, станков и маршрутов…",
         action: () => {
           const routes = TransportSystem.getAllRoutes();
           const rabbits = RabbitSystem.getActiveRabbits();
@@ -549,13 +846,13 @@ class StartScreenClass {
         ? CONFIG.START_MENU.difficulties[difficultyId].label
         : difficultyId;
 
-      UIManager.notify(
-        "Буквоград основан · сложность: " + label,
-        "success",
-        4
-      );
+      UIManager.notify("Буквоград основан · " + label, "success", 4);
     });
   }
+
+  // ==========================================================
+  // Восстановление города
+  // ==========================================================
 
   restoreCity() {
     if (this.busy) {
@@ -583,11 +880,9 @@ class StartScreenClass {
         }
       },
       {
-        label: "Восстановление карты, зданий и жителей…",
+        label: "Восстановление карты и жителей…",
         action: () => {
-          const loaded = SaveManager.load();
-
-          if (!loaded) {
+          if (!SaveManager.load()) {
             throw new Error("Не удалось прочитать сохранение");
           }
         }
@@ -614,15 +909,17 @@ class StartScreenClass {
     this._runSequence(steps, () => {
       this.hide();
 
-      const population = LetterSystem.getPopulationSummary();
-
       UIManager.notify(
-        "Город восстановлен: жителей " + population.active,
+        "Город восстановлен: жителей " + LetterSystem.getPopulationSummary().active,
         "success",
         4
       );
     });
   }
+
+  // ==========================================================
+  // Последовательность запуска
+  // ==========================================================
 
   _runSequence(steps, onComplete) {
     this.busy = true;
@@ -723,7 +1020,6 @@ class StartScreenClass {
         }
 
         index += 1;
-
         UIManager.setLoadingProgress(index / steps.length);
 
         window.setTimeout(runNext, 60);
