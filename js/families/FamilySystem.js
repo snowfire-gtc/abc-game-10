@@ -603,7 +603,7 @@ class FamilySystemClass {
       pending.timer += simDelta;
 
       const letterA = EntityManager.getEntity(pending.letterAId);
-      const letterB = EntityManager.getEntity(pending.pendingLetterBId || pending.letterBId);
+      const letterB = EntityManager.getEntity(pending.letterBId);
 
       // Если одна из букв исчезла, стала звёздочкой или пациентом,
       // регистрация отменяется.

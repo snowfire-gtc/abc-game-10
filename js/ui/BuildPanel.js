@@ -16,6 +16,8 @@ import UIManager, {
   UI_PANEL
 } from "./UIManager.js";
 
+const DEMOLISH_ITEM_ID = "demolish";
+
 class BuildPanelClass {
   constructor() {
     this.initialized = false;
@@ -140,14 +142,12 @@ class BuildPanelClass {
   // ==========================================================
 
   /**
-   * Клик по пиктограмме категории.
-   *
-   * «Снос» не открывает список: одно нажатие сразу
-   * включает или выключает режим сноса.
+   * Пиктограмма «Снос» работает напрямую:
+   * одно нажатие включает или выключает режим сноса.
    */
   _onCategoryClick(categoryId) {
     if (categoryId === BUILD_CATEGORY.DEMOLISH) {
-      BuildSystem.toggleBuildMode("demolish");
+      BuildSystem.toggleBuildMode(DEMOLISH_ITEM_ID);
 
       this._itemsSignature = "";
       UIManager.markDirty(UI_PANEL.BUILD);
@@ -155,11 +155,10 @@ class BuildPanelClass {
       return;
     }
 
-    // Переключение на другую категорию гасит режим сноса.
     if (
       BuildSystem.active &&
       BuildSystem.currentItem &&
-      BuildSystem.currentItem.id === "demolish"
+      BuildSystem.currentItem.id === DEMOLISH_ITEM_ID
     ) {
       BuildSystem.exitBuildMode();
     }
@@ -187,9 +186,8 @@ class BuildPanelClass {
     const inDemolish =
       BuildSystem.active &&
       BuildSystem.currentItem &&
-      BuildSystem.currentItem.id === "demolish";
+      BuildSystem.currentItem.id === DEMOLISH_ITEM_ID;
 
-    // Активные пиктограммы категорий.
     for (const [id, button] of this.categoryButtons.entries()) {
       if (id === BUILD_CATEGORY.DEMOLISH) {
         UIManager.setActive(button, inDemolish);
@@ -200,13 +198,23 @@ class BuildPanelClass {
 
     this._renderTypographyRow();
     this._renderItems(inDemolish);
+    this._renderHint(inDemolish);
+  }
 
+  _renderHint(inDemolish) {
     if (inDemolish) {
       this.elements.hint.textContent = "";
-    } else if (this._currentRotatable()) {
+      return;
+    }
+
+    if (!BuildSystem.active || !BuildSystem.currentItem) {
+      this.elements.hint.textContent = "Выберите предмет из списка.";
+      return;
+    }
+
+    if (this._currentRotatable()) {
       this.elements.hint.textContent =
-        `Пробел — поворот (${BuildSystem.rotation}°), ` +
-        `ESC — выход, ЛКМ — поставить.`;
+        `Пробел — поворот (${BuildSystem.rotation}°), ESC — выход, ЛКМ — поставить.`;
     } else {
       this.elements.hint.textContent =
         "Поворот для этого объекта недоступен. ESC — выход, ЛКМ — поставить.";
@@ -221,6 +229,7 @@ class BuildPanelClass {
     }
 
     const level = BuildSystem.typographyLevel;
+
     const maxLevel =
       (CONFIG.BUILDINGS.typography && CONFIG.BUILDINGS.typography.maxLevel) || 9;
 
@@ -313,19 +322,16 @@ class BuildPanelClass {
       }
     }
 
-    // Подсветка активного предмета.
     const activeId =
-      BuildSystem.active && BuildSystem.currentItem ? BuildSystem.currentItem.id : null;
+      BuildSystem.active && BuildSystem.currentItem
+        ? BuildSystem.currentItem.id
+        : null;
 
     for (const [id, button] of this.itemButtons.entries()) {
       UIManager.setActive(button, id === activeId);
     }
-
-    this.elements.hint.textContent = inDemolish
-      ? ""
-      : "Пробел — поворот, ESC — выход из режима.";
   }
-  
+
   /**
    * Можно ли выбранный предмет повернуть.
    */
@@ -345,8 +351,6 @@ class BuildPanelClass {
     return size[0] !== size[1];
   }
 }
-
-
 
 export const BuildPanel = new BuildPanelClass();
 

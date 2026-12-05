@@ -11,15 +11,13 @@ import CONFIG, {
 
 import { EventBus } from "../core/EventBus.js";
 import { EVENTS } from "../core/EventNames.js";
+import { INPUT_EVENTS } from "../core/InputManager.js";
+
 import MapGrid, { TILE_BASE, TILE_OVERLAY } from "../world/MapGrid.js";
 import WorldGenerator from "../world/WorldGenerator.js";
 import BuildingRegistry from "./BuildingRegistry.js";
-import { INPUT_EVENTS } from "../core/InputManager.js";
 import UIManager, { NOTIFICATION_TYPE } from "../ui/UIManager.js";
 
-/**
- * Категории панели строительства.
- */
 export const BUILD_CATEGORY = Object.freeze({
   ROAD: "road",
   BUILDING: "building",
@@ -29,9 +27,6 @@ export const BUILD_CATEGORY = Object.freeze({
   DEMOLISH: "demolish"
 });
 
-/**
- * Способы размещения.
- */
 const BUILD_KIND = Object.freeze({
   TILE_BASE: "tileBase",
   ROAD_SEGMENT: "roadSegment",
@@ -44,18 +39,19 @@ const BUILD_KIND = Object.freeze({
   DEMOLISH: "demolish"
 });
 
-/**
- * Цена проезда 1×1.
- */
 const DRIVEWAY_PRICE = 5;
 
 /**
- * Чтение параметров здания из конфигурации с запасными значениями.
- *
- * @param {string} id
- * @param {{price:number, size:Array<number>}} fallback
- * @returns {{price:number, size:Array<number>}}
+ * Подписка с защитой от отсутствующих имён событий.
  */
+function onSafe(name, handler) {
+  if (typeof name !== "string" || name.length === 0) {
+    return;
+  }
+
+  EventBus.on(name, handler);
+}
+
 function buildingDef(id, fallback) {
   const source = (CONFIG.BUILDINGS && CONFIG.BUILDINGS[id]) || {};
 
@@ -68,13 +64,6 @@ function buildingDef(id, fallback) {
   };
 }
 
-/**
- * Чтение параметров ландшафта.
- *
- * @param {string} id
- * @param {{price:number, size:Array<number>}} fallback
- * @returns {{price:number, size:Array<number>}}
- */
 function landscapeDef(id, fallback) {
   const landscape = (CONFIG.BUILDINGS && CONFIG.BUILDINGS.landscape) || {};
   const source = landscape[id] || {};
@@ -118,12 +107,7 @@ const GRASS = landscapeDef("grass", { price: 1, size: [1, 1] });
 const WATER = landscapeDef("water", { price: 2, size: [1, 1] });
 const FIR = landscapeDef("fir", { price: 3, size: [1, 1] });
 
-/**
- * Пункты меню строительства.
- * «Проезд» стоит рядом с дорогой.
- */
 const BUILD_ITEMS = [
-  // ---------- Дорожная система ----------
   {
     id: "sidewalk",
     category: BUILD_CATEGORY.ROAD,
@@ -142,8 +126,7 @@ const BUILD_ITEMS = [
     size: ROAD.size,
     kind: BUILD_KIND.ROAD_SEGMENT,
     base: TILE_BASE.ROAD,
-    description:
-      "1 клетка — 1 полоса. Здания не могут стоять вплотную к дороге."
+    description: "1 клетка — 1 полоса. Здания не могут стоять вплотную к дороге."
   },
   {
     id: "driveway",
@@ -154,8 +137,7 @@ const BUILD_ITEMS = [
     kind: BUILD_KIND.OVERLAY,
     overlay: TILE_OVERLAY.DRIVEWAY,
     requiresDriveway: true,
-    description:
-      "1×1, 5₮. Соединяет гараж здания с дорогой. Пешеходы проходят свободно."
+    description: "1×1, 5₮. Соединяет гараж здания с дорогой. Пешеходы проходят свободно."
   },
   {
     id: "pedestrianBridge",
@@ -177,8 +159,7 @@ const BUILD_ITEMS = [
     kind: BUILD_KIND.FOOTPRINT,
     base: TILE_BASE.ROAD_BRIDGE,
     allowWater: true,
-    description:
-      "Участок 2×1, 50₮. Строится через воду и по суше. Для наземного транспорта."
+    description: "Участок 2×1, 50₮. Строится через воду и по суше. Для наземного транспорта."
   },
   {
     id: "crosswalk",
@@ -223,8 +204,6 @@ const BUILD_ITEMS = [
     base: TILE_BASE.PARKING,
     description: "Буква может оставить машину на время посещения здания."
   },
-
-  // ---------- Здания ----------
   {
     id: "house",
     category: BUILD_CATEGORY.BUILDING,
@@ -255,8 +234,7 @@ const BUILD_ITEMS = [
     buildingType: "typography",
     dynamicPrice: true,
     dynamicSize: true,
-    description:
-      "Корпус N×2 и площадь 1×N перед ним. N — максимальная длина слова уровня."
+    description: "Корпус N×2 и площадь 1×N перед ним. N — максимальная длина слова уровня."
   },
   {
     id: "mall",
@@ -308,8 +286,6 @@ const BUILD_ITEMS = [
     buildingType: "school",
     description: "Сюда ходят буквы-ученики."
   },
-
-  // ---------- Транспорт ----------
   {
     id: "carDealer",
     category: BUILD_CATEGORY.TRANSPORT,
@@ -358,8 +334,6 @@ const BUILD_ITEMS = [
     kind: BUILD_KIND.DOCK,
     description: "Тротуар со знаком и вода для швартовки."
   },
-
-  // ---------- Окружение ----------
   {
     id: "park",
     category: BUILD_CATEGORY.ENVIRONMENT,
@@ -389,17 +363,14 @@ const BUILD_ITEMS = [
     buildingType: "mayorStatue",
     description: "Престижный декоративный объект."
   },
-
-  // ---------- Ландшафт ----------
-{
+  {
     id: "demolish",
     category: BUILD_CATEGORY.DEMOLISH,
     label: "Снос",
     price: DEMOLISH.price,
     size: DEMOLISH.size,
     kind: BUILD_KIND.DEMOLISH,
-    description:
-      "Удаляет объект или покрытие. Воду сносить нельзя — замените её травой."
+    description: "Удаляет объект или покрытие. Воду сносить нельзя — замените её травой."
   },
   {
     id: "grass",
@@ -435,9 +406,6 @@ const BUILD_ITEMS = [
   }
 ];
 
-/**
- * BuildSystem управляет режимом строительства игрока.
- */
 class BuildSystemClass {
   constructor() {
     this.active = false;
@@ -446,8 +414,10 @@ class BuildSystemClass {
     this.typographyLevel = 1;
     this.lastGhost = null;
 
+    this._idCounter = 0;
     this._lastRotateAt = 0;
     this._hintedItem = null;
+    this._ghostSignature = "";
 
     this.wallet = {
       getTokens: () => Infinity,
@@ -520,7 +490,6 @@ class BuildSystemClass {
       category: item.category
     });
 
-    // Однократная подсказка при выборе нового предмета.
     if (this._hintedItem !== item.id) {
       this._hintedItem = item.id;
 
@@ -555,29 +524,19 @@ class BuildSystemClass {
 
     this.enterBuildMode(itemId);
   }
-  
-  /**
-   * Подписка на клавиатурные запросы навигации:
-   * «Пробел» — поворот, «Esc» — выход из режима.
-   */
+
   _bindInputEvents() {
-    EventBus.on(INPUT_EVENTS.ROTATE_BUILDING_REQUESTED, () => {
+    onSafe(INPUT_EVENTS.ROTATE_BUILDING_REQUESTED, () => {
       this.tryRotate();
     });
 
-    EventBus.on(INPUT_EVENTS.EXIT_BUILD_MODE_REQUESTED, () => {
+    onSafe(INPUT_EVENTS.EXIT_BUILD_MODE_REQUESTED, () => {
       if (this.active) {
         this.exitBuildMode();
       }
     });
   }
 
-  /**
-   * Поворот с подсказками.
-   *
-   * Если объект симметричен или поворот запрещён (типография),
-   * игрок получает понятное уведомление вместо тишины.
-   */
   tryRotate() {
     if (!this.active || !this.currentItem) {
       return;
@@ -586,7 +545,6 @@ class BuildSystemClass {
     const now =
       typeof performance !== "undefined" ? performance.now() : Date.now();
 
-    // Защита от двойного срабатывания одного нажатия.
     if (now - this._lastRotateAt < 80) {
       return;
     }
@@ -618,16 +576,12 @@ class BuildSystemClass {
     this.rotate();
   }
 
-  /**
-   * Базовый (неповёрнутый) след предмета.
-   */
   _getBaseFootprint(item) {
     let width = 1;
     let depth = 1;
 
     if (item.dynamicSize && item.buildingType === "typography") {
       const size = getTypographySize(this.typographyLevel);
-
       width = size.width;
       depth = size.totalDepth;
     } else if (Array.isArray(item.size)) {
@@ -643,7 +597,6 @@ class BuildSystemClass {
       return;
     }
 
-    // Площадь типографии всегда располагается с южной стороны корпуса.
     if (this.currentItem.buildingType === "typography") {
       this.rotation = 0;
 
@@ -665,7 +618,8 @@ class BuildSystemClass {
   }
 
   setTypographyLevel(level) {
-    const maxLevel = (CONFIG.BUILDINGS.typography && CONFIG.BUILDINGS.typography.maxLevel) || 9;
+    const maxLevel =
+      (CONFIG.BUILDINGS.typography && CONFIG.BUILDINGS.typography.maxLevel) || 9;
 
     this.typographyLevel = Math.max(1, Math.min(maxLevel, Math.floor(level) || 1));
     this._ghostSignature = "";
@@ -698,11 +652,7 @@ class BuildSystemClass {
     if (item.dynamicSize && item.buildingType === "typography") {
       const size = getTypographySize(this.typographyLevel);
 
-      // Полный след: корпус N×2 плюс площадь 1×N.
-      return {
-        width: size.width,
-        depth: size.totalDepth
-      };
+      return { width: size.width, depth: size.totalDepth };
     }
 
     if (Array.isArray(item.size)) {
@@ -841,8 +791,6 @@ class BuildSystemClass {
       return false;
     }
 
-    // Любая правка дорожной сети меняет направление движения:
-    // переходы пересчитывают свою ориентацию автоматически.
     MapGrid.refreshCrosswalkOrientations();
 
     this._ghostSignature = "";
@@ -935,7 +883,6 @@ class BuildSystemClass {
       return;
     }
 
-    // Трава может заменить воду, остальные покрытия — нет.
     if (
       !item.requiresWater &&
       tile.base === TILE_BASE.WATER &&
@@ -977,7 +924,6 @@ class BuildSystemClass {
       }
     }
 
-    // Дорога не может проходить вплотную к существующему зданию.
     for (const point of tiles) {
       for (const neighbor of MapGrid.getNeighbors8(point.x, point.z)) {
         const tile = MapGrid.getTile(neighbor.x, neighbor.z);
@@ -1030,9 +976,6 @@ class BuildSystemClass {
     }
   }
 
-  /**
-   * Проезд 1×1 ставится между гаражом и дорогой.
-   */
   _validateDriveway(x, z, tile, errors) {
     if (tile.objectId || tile.base === TILE_BASE.BUILDING) {
       errors.push("Проезд нельзя ставить на здание");
@@ -1126,7 +1069,6 @@ class BuildSystemClass {
       }
     }
 
-    // Здание не может стоять в соседней клетке с дорогой.
     if (this._footprintTouchesRoad(x, z, footprint)) {
       errors.push("Здание не может стоять вплотную к дороге — оставьте клетку под проезд");
       return;
@@ -1162,8 +1104,6 @@ class BuildSystemClass {
     const door = this._estimateDoorPosition(item, x, z, footprint);
     const garage = this._estimateGaragePosition(x, z, footprint);
 
-    // Дверь типографии выходит на собственную площадь,
-    // которая станет проходимой после постройки.
     if (door && !isTypography) {
       if (!MapGrid.isWalkable(door.x, door.z)) {
         warnings.push("Дверь не соединена с тротуаром");
@@ -1420,7 +1360,6 @@ class BuildSystemClass {
   }
 
   _placeBuilding(item, x, z) {
-    // Типография строится вместе с площадью 1×N перед корпусом.
     if (item.buildingType === "typography") {
       const typography = WorldGenerator.buildTypography(
         x,

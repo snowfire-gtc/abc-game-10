@@ -19,6 +19,7 @@ import { LETTER_STATE } from "../letters/Letter.js";
 import BuildingRegistry from "../buildings/BuildingRegistry.js";
 import EconomySystem from "../economy/EconomySystem.js";
 import Pathfinding from "../world/Pathfinding.js";
+import MapGrid from "../world/MapGrid.js";
 
 export const ORDER_STATE = Object.freeze({
   AVAILABLE: "available",
