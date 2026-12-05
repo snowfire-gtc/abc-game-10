@@ -4,6 +4,7 @@
 // Файл: js/transport/TrafficSystem.js
 // ============================================================
 
+import CONFIG from "../config.js";
 import { EventBus } from "../core/EventBus.js";
 import { EVENTS } from "../core/EventNames.js";
 import TimeManager from "../core/TimeManager.js";
@@ -791,7 +792,11 @@ class TrafficSystemClass {
 
   _registerAccident(vehicle, victims) {
     vehicle._trafficAccidentCooldown = 10;
-    vehicle._trafficAccidentRecover = ACCIDENT_HOLD_SECONDS;
+
+    // Лечение пострадавших: 3 суток игрового времени.
+    // Восстановление транспорта: 3 часа игрового времени.
+    vehicle._accidentStartHours = this._currentGameHours();
+    vehicle._trafficAccidentRecover = this._recoverSimSeconds();
 
     if (typeof vehicle.setState === "function") {
       vehicle.setState(VEHICLE_STATE.ACCIDENT);
@@ -799,10 +804,10 @@ class TrafficSystemClass {
 
     for (const victim of victims) {
       if (typeof victim.hospitalize === "function") {
-        victim.hospitalize(7, { reason: "accident" });
+        victim.hospitalize(3, { reason: "accident" });
       } else {
         victim.state = "patient";
-        victim.patientDaysLeft = 7;
+        victim.patientDaysLeft = 3;
       }
 
       emitSafe(EVENTS.HEALTH.AMBULANCE_CALLED, {
@@ -833,24 +838,38 @@ class TrafficSystemClass {
           );
         }
 
-        if (Number.isFinite(vehicle._trafficAccidentRecover)) {
-          vehicle._trafficAccidentRecover -= simDelta;
-
-          if (
-            vehicle._trafficAccidentRecover <= 0 &&
-            vehicle.state === VEHICLE_STATE.ACCIDENT
-          ) {
-            vehicle._trafficAccidentRecover = 0;
-
-            if (typeof vehicle.setState === "function") {
-              vehicle.setState(VEHICLE_STATE.STOPPED);
-            }
-
-            emitSafe(EVENTS.TRANSPORT.ACCIDENT_RESOLVED, {
-              vehicleId: vehicle.id
-            });
-          }
+        if (vehicle.state !== VEHICLE_STATE.ACCIDENT) {
+          continue;
         }
+
+        let recovered = false;
+
+        const start = vehicle._accidentStartHours;
+        const now = this._currentGameHours();
+
+        if (start !== null && start !== undefined && now !== null) {
+          recovered = now - start >= ACCIDENT_RECOVER_GAME_HOURS;
+        } else {
+          vehicle._trafficAccidentRecover =
+            (vehicle._trafficAccidentRecover || 0) - simDelta;
+
+          recovered = vehicle._trafficAccidentRecover <= 0;
+        }
+
+        if (!recovered) {
+          continue;
+        }
+
+        vehicle._accidentStartHours = null;
+        vehicle._trafficAccidentRecover = 0;
+
+        if (typeof vehicle.setState === "function") {
+          vehicle.setState(VEHICLE_STATE.STOPPED);
+        }
+
+        emitSafe(EVENTS.TRANSPORT.ACCIDENT_RESOLVED, {
+          vehicleId: vehicle.id
+        });
       }
     }
   }
@@ -858,6 +877,8 @@ class TrafficSystemClass {
   // ==========================================================
   // Фонари
   // ==========================================================
+  
+  const ACCIDENT_RECOVER_GAME_HOURS = 3;
 
   getSpeedModifierAt(x, z) {
     if (this.streetLampTiles.size === 0) {

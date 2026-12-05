@@ -356,6 +356,11 @@ class FamilySystemClass {
       return false;
     }
 
+    // Буква, стоящая на станке или идущая к нему, не знакомится.
+    if (letter.printJobId) {
+      return false;
+    }
+
     if (typeof letter.isAdult === "function") {
       return letter.isAdult();
     }

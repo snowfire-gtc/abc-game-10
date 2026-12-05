@@ -1179,6 +1179,16 @@ class EntityViewClass {
   // ==========================================================
 
   _updateLetterView(view, letter, delta) {
+    if (view.laughTimer === undefined) {
+      view.laughTimer = 0;
+      view.lastLaughRemaining = 0;
+    }
+
+    if (view.smoothX === undefined) {
+      view.smoothX = letter.worldX;
+      view.smoothZ = letter.worldZ;
+    }
+
     const hidden =
       !letter.active ||
       letter.isStar ||
@@ -1205,10 +1215,17 @@ class EntityViewClass {
     view.offsetX += (offset.x - view.offsetX) * offsetK;
     view.offsetZ += (offset.z - view.offsetZ) * offsetK;
 
+    // Плавное скольжение к логической позиции: убирает «ступенки»
+    // при переходе буквы между клетками.
+    const smoothK = 1 - Math.exp(-delta * 14);
+
+    view.smoothX += (letter.worldX - view.smoothX) * smoothK;
+    view.smoothZ += (letter.worldZ - view.smoothZ) * smoothK;
+
     view.group.position.set(
-      letter.worldX + view.offsetX,
+      view.smoothX + view.offsetX,
       0.06,
-      letter.worldZ + view.offsetZ
+      view.smoothZ + view.offsetZ
     );
 
     const dx = letter.worldX - view.lastX;
@@ -1255,7 +1272,6 @@ class EntityViewClass {
 
     view.bodyMaterial.emissiveIntensity = 0.18 + moodNorm * 0.42;
 
-    // Кнопка «Рассмешить» добавляет букве эффект смеха.
     let laughRemaining = 0;
 
     if (Array.isArray(letter.moodEffects)) {
@@ -1334,17 +1350,17 @@ class EntityViewClass {
     }
 
     // --------------------------------------------------------
-    // Обычная пластика
+    // Обычная пластика: ноги быстрее, шаг живее
     // --------------------------------------------------------
 
     if (moving) {
-      view.walkPhase += delta * 10.5 * p.cadence;
+      view.walkPhase += delta * 17.5 * p.cadence;
 
       view.legs.forEach((leg, index) => {
         const phase = view.walkPhase + index * Math.PI;
 
-        const swing = Math.sin(phase) * 0.50 * p.bounce;
-        const bend = Math.max(0, -Math.cos(phase)) * 0.85 * p.bounce;
+        const swing = Math.sin(phase) * 0.55 * p.bounce;
+        const bend = Math.max(0, -Math.cos(phase)) * 0.95 * p.bounce;
 
         leg.hip.rotation.x = swing;
         leg.knee.rotation.x = bend;
@@ -1352,12 +1368,12 @@ class EntityViewClass {
       });
 
       view.bodyPivot.position.y =
-        LEG_LENGTH + Math.abs(Math.sin(view.walkPhase)) * 0.036 * p.bounce;
+        LEG_LENGTH + Math.abs(Math.sin(view.walkPhase)) * 0.045 * p.bounce;
 
-      view.bodyPivot.rotation.z = Math.sin(view.walkPhase) * 0.045 * p.sway;
-      view.bodyPivot.rotation.x = 0.05 * p.bounce;
+      view.bodyPivot.rotation.z = Math.sin(view.walkPhase) * 0.05 * p.sway;
+      view.bodyPivot.rotation.x = 0.09 * p.bounce;
     } else if (letter.state === LETTER_STATE.WORKING) {
-      view.walkPhase += delta * 15 * p.cadence;
+      view.walkPhase += delta * 20 * p.cadence;
 
       for (const leg of view.legs) {
         leg.hip.rotation.x *= 0.82;
@@ -1365,11 +1381,11 @@ class EntityViewClass {
         leg.ankle.rotation.x = -leg.knee.rotation.x * 0.6;
       }
 
-      view.bodyPivot.position.y = LEG_LENGTH + Math.sin(view.walkPhase) * 0.014;
+      view.bodyPivot.position.y = LEG_LENGTH + Math.sin(view.walkPhase) * 0.016;
       view.bodyPivot.rotation.z = Math.sin(view.walkPhase * 0.5) * 0.022;
       view.bodyPivot.rotation.x = 0.02;
     } else {
-      view.walkPhase += delta * 2.1 * p.cadence;
+      view.walkPhase += delta * 2.6 * p.cadence;
 
       for (const leg of view.legs) {
         leg.hip.rotation.x *= 0.85;

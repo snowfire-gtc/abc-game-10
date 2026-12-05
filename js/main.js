@@ -51,6 +51,7 @@ import PrintingSystem from "./printing/PrintingSystem.js";
 
 import TransportSystem from "./transport/TransportSystem.js";
 import TrafficSystem from "./transport/TrafficSystem.js";
+import BusSchedule from "./transport/BusSchedule.js";
 
 import WeatherSystem from "./world/WeatherSystem.js";
 import CelestialSystem from "./world/CelestialSystem.js";
@@ -505,6 +506,10 @@ function registerSimulationSystems() {
 
   GameLoop.registerSystem("transport", TransportSystem, {
     priority: 740
+  });
+  
+  GameLoop.registerSystem("busSchedule", BusSchedule, { 
+    priority: 560 
   });
 
   GameLoop.registerSystem("entities", EntityManager, {

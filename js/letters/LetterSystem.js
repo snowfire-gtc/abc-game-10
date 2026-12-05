@@ -9,6 +9,8 @@ import { EventBus } from "../core/EventBus.js";
 import { EVENTS } from "../core/EventNames.js";
 import { EntityManager, ENTITY_CATEGORY } from "../entities/EntityManager.js";
 import Letter, { LETTER_STATE, LETTER_LIFE_STAGE } from "./Letter.js";
+import MapGrid, { TILE_OVERLAY } from "../world/MapGrid.js";
+import BuildingRegistry from "../buildings/BuildingRegistry.js";
 
 /**
  * Стартовый состав: 3 согласных и 2 гласных.
@@ -18,6 +20,20 @@ import Letter, { LETTER_STATE, LETTER_LIFE_STAGE } from "./Letter.js";
  */
 const START_CONSONANTS = ["Д", "Т", "Н"];
 const START_VOWELS = ["А", "О"];
+
+/**
+ * Стартовое население: 23 буквы, из них 7 детей.
+ */
+const START_TOTAL = 23;
+const START_CHILDREN = 7;
+
+const ADULT_CHARS = [
+  "Д", "Т", "Н", "А", "О", "М", "С", "Р",
+  "Л", "К", "И", "П", "В", "Е", "У", "Г"
+];
+
+const CHILD_CHARS = ["А", "О", "М", "С", "Т", "Н", "Е"];
+const CHILD_AGES = [1, 3, 5, 8, 10, 13, 16];
 
 class LetterSystemClass {
   constructor() {
@@ -69,85 +85,186 @@ class LetterSystemClass {
    * Стартовая популяция: ровно 3 согласных и 2 гласных.
    */
   spawnStartPopulation(summary) {
-    const composition = this._getComposition();
-
-    const chars = [
-      ...composition.consonants.slice(0, composition.consonantCount),
-      ...composition.vowels.slice(0, composition.vowelCount)
-    ];
-
-    const spawns =
-      summary && Array.isArray(summary.letterSpawns) ? summary.letterSpawns : [];
-
-    const houses =
-      summary && summary.buildings && Array.isArray(summary.buildings.houses)
-        ? summary.buildings.houses
-        : [];
+    const plan = this._startPopulationPlan();
+    const tiles = this._collectStartTiles(summary, plan.length);
 
     const stations =
       summary && Array.isArray(summary.printStations) ? summary.printStations : [];
 
     const park = summary && summary.buildings ? summary.buildings.park : null;
 
-    const parkTarget =
-      park && Number.isFinite(park.centerX) && Number.isFinite(park.centerZ)
-        ? { x: park.centerX, z: park.centerZ }
-        : null;
+    const parkTargets =
+      park && Array.isArray(park.visitTargets) && park.visitTargets.length
+        ? park.visitTargets
+        : park && Number.isFinite(park.centerX)
+          ? [{ x: park.centerX, z: park.centerZ }]
+          : [];
 
-    const houseDoors = houses.map((house) => house.door).filter(Boolean);
+    const houses =
+      summary && summary.buildings && Array.isArray(summary.buildings.houses)
+        ? summary.buildings.houses
+        : [];
 
-    for (let i = 0; i < chars.length; i += 1) {
-      const spawnPoint = spawns[i] || {
-        x: Math.floor(CONFIG.MAP.width / 2) + i,
-        z: Math.floor(CONFIG.MAP.height / 2)
+    let workerIndex = 0;
+
+    for (let i = 0; i < plan.length; i += 1) {
+      const entry = plan[i];
+
+      const tile = tiles[i] || {
+        x: Math.floor(MapGrid.width / 2) + (i % 5) - 2,
+        z: Math.floor(MapGrid.height / 2) + Math.floor(i / 5) - 2
       };
 
       const letter = this.spawnLetter({
-        char: chars[i],
-        ageDays: 12 + i * 3,
-        tileX: spawnPoint.x,
-        tileZ: spawnPoint.z,
+        char: entry.char,
+        ageDays: entry.ageDays,
+        tileX: tile.x,
+        tileZ: tile.z,
         state: LETTER_STATE.IDLE,
-        tokens: 0
+        tokens: entry.child ? 0 : 20
       });
 
       if (!letter) {
         continue;
       }
 
-      letter.brainThinkCooldown = 0.4 + i * 0.35;
+      letter.brainThinkCooldown = 0.3 + (i % 7) * 0.25;
 
-      if (houseDoors.length > 0) {
-        const houseIndex = i % houses.length;
-        const house = houses[houseIndex];
-        const door = houseDoors[i % houseDoors.length];
+      this._assignStartHome(letter, houses);
 
-        letter.homeId = house.id;
-        letter.homeSlotId = `homeSlot_${house.id}_${i}`;
-        letter.homeTarget = { x: door.x, z: door.z };
+      if (parkTargets.length > 0) {
+        letter.parkTarget = parkTargets[i % parkTargets.length];
       }
 
-      if (parkTarget) {
-        letter.parkTarget = { x: parkTarget.x, z: parkTarget.z };
+      // Двое взрослых сразу занимают печатные станки.
+      if (!entry.child && workerIndex < stations.length) {
+        const station = stations[workerIndex];
+
+        workerIndex += 1;
+
+        letter.workId = station.typographyId;
+        letter.workSlotId = station.id;
+        letter.workTarget = { x: station.x, z: station.z };
       }
-    }
-
-    // Двум буквам сразу назначаем печатные станки.
-    const letters = EntityManager.getEntitiesByCategory(ENTITY_CATEGORY.LETTER);
-
-    for (let i = 0; i < stations.length && i < letters.length; i += 1) {
-      const station = stations[i];
-      const letter = letters[i];
-
-      letter.workId = station.typographyId;
-      letter.workSlotId = station.id;
-      letter.workTarget = { x: station.x, z: station.z };
     }
 
     EventBus.emit(EVENTS.LETTER.SPAWNED, {
-      count: chars.length,
+      count: plan.length,
       reason: "startPopulation"
     });
+  }
+
+  /**
+   * План населения: 16 взрослых + 7 детей = 23 буквы.
+   */
+  _startPopulationPlan() {
+    const plan = [];
+
+    for (let i = 0; i < ADULT_CHARS.length; i += 1) {
+      plan.push({
+        char: ADULT_CHARS[i],
+        ageDays: 18 + ((i * 7) % 22),
+        child: false
+      });
+    }
+
+    for (let i = 0; i < CHILD_CHARS.length; i += 1) {
+      plan.push({
+        char: CHILD_CHARS[i],
+        ageDays: CHILD_AGES[i],
+        child: true
+      });
+    }
+
+    return plan.slice(0, START_TOTAL);
+  }
+
+  _assignStartHome(letter, houses) {
+    for (const house of houses) {
+      const slot = BuildingRegistry.getFreeHousingSlot(house.id);
+
+      if (!slot) {
+        continue;
+      }
+
+      if (!BuildingRegistry.occupyHousingSlot(slot.id, letter.id)) {
+        continue;
+      }
+
+      letter.homeId = house.id;
+      letter.homeSlotId = slot.id;
+
+      const door = BuildingRegistry.getDoorTarget(house.id);
+
+      if (door) {
+        letter.homeTarget = { x: door.x, z: door.z };
+      }
+
+      return true;
+    }
+
+    return false;
+  }
+
+  /**
+   * Точки появления: заданные генератором плюс свободные
+   * тротуары внутри города, чтобы расселить всех 23.
+   */
+  _collectStartTiles(summary, count) {
+    const tiles = [];
+
+    const spawns =
+      summary && Array.isArray(summary.letterSpawns) ? summary.letterSpawns : [];
+
+    for (const point of spawns) {
+      tiles.push({ x: point.x, z: point.z });
+    }
+
+    const pool = [];
+
+    const bounds = summary && summary.city ? summary.city.bounds : null;
+
+    const minX = bounds ? bounds.minX : 0;
+    const maxX = bounds ? bounds.maxX : MapGrid.width - 1;
+    const minZ = bounds ? bounds.minZ : 0;
+    const maxZ = bounds ? bounds.maxZ : MapGrid.height - 1;
+
+    for (let z = minZ; z <= maxZ; z += 1) {
+      for (let x = minX; x <= maxX; x += 1) {
+        if (!MapGrid.isWalkable(x, z)) {
+          continue;
+        }
+
+        const tile = MapGrid.getTile(x, z);
+
+        if (!tile || tile.objectId) {
+          continue;
+        }
+
+        if (tile.overlay !== TILE_OVERLAY_NONE) {
+          continue;
+        }
+
+        pool.push({ x, z });
+      }
+    }
+
+    while (tiles.length < count && pool.length > 0) {
+      const index = Math.floor(Math.random() * pool.length);
+
+      tiles.push(pool.splice(index, 1)[0]);
+    }
+
+    while (tiles.length < count) {
+      const x = Math.floor(MapGrid.width / 2) + (tiles.length % 7) - 3;
+      const z = Math.floor(MapGrid.height / 2) + Math.floor(tiles.length / 7) - 3;
+
+      MapGrid.setBase(x, z, "sidewalk", { silent: true });
+
+      tiles.push({ x, z });
+    }
+
+    return tiles;
   }
 
   _getComposition() {
