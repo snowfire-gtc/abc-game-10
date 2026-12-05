@@ -13,27 +13,23 @@ import MapGrid, { TILE_OVERLAY } from "../world/MapGrid.js";
 import BuildingRegistry from "../buildings/BuildingRegistry.js";
 
 /**
- * Стартовый состав: 3 согласных и 2 гласных.
- *
- * Из этих букв собираются настоящие двубуквенные слова:
- * ДА, ДО, НА, НО, ОТ, ТО, ТА, ОН.
- */
-const START_CONSONANTS = ["Д", "Т", "Н"];
-const START_VOWELS = ["А", "О"];
-
-/**
  * Стартовое население: 23 буквы, из них 7 детей.
  */
 const START_TOTAL = 23;
 const START_CHILDREN = 7;
 
-const ADULT_CHARS = [
-  "Д", "Т", "Н", "А", "О", "М", "С", "Р",
-  "Л", "К", "И", "П", "В", "Е", "У", "Г"
-];
-
-const CHILD_CHARS = ["А", "О", "М", "С", "Т", "Н", "Е"];
 const CHILD_AGES = [1, 3, 5, 8, 10, 13, 16];
+
+/**
+ * Пулы символов для случайной генерации стартового населения.
+ * Ъ, Ь и Й исключены: они не начинают слова и не нужны на старте.
+ */
+const VOWEL_CHARS = ["А", "Е", "Ё", "И", "О", "У", "Ы", "Э", "Ю", "Я"];
+
+const CONSONANT_CHARS = [
+  "Б", "В", "Г", "Д", "Ж", "З", "К", "Л", "М", "Н",
+  "П", "Р", "С", "Т", "Ф", "Х", "Ц", "Ч", "Ш", "Щ"
+];
 
 class LetterSystemClass {
   constructor() {
@@ -156,27 +152,91 @@ class LetterSystemClass {
 
   /**
    * План населения: 16 взрослых + 7 детей = 23 буквы.
+   * Символы выбираются случайно, но каждый символ
+   * встречается не более двух раз (повтор не более одного).
    */
   _startPopulationPlan() {
+    const chars = this._rollStartChars(START_TOTAL);
+
     const plan = [];
 
-    for (let i = 0; i < ADULT_CHARS.length; i += 1) {
+    for (let i = 0; i < START_TOTAL; i += 1) {
+      const child = i >= START_TOTAL - START_CHILDREN;
+
       plan.push({
-        char: ADULT_CHARS[i],
-        ageDays: 18 + ((i * 7) % 22),
-        child: false
+        char: chars[i] || "А",
+        ageDays: child
+          ? CHILD_AGES[i - (START_TOTAL - START_CHILDREN)]
+          : 18 + ((i * 7) % 22),
+        child
       });
     }
 
-    for (let i = 0; i < CHILD_CHARS.length; i += 1) {
-      plan.push({
-        char: CHILD_CHARS[i],
-        ageDays: CHILD_AGES[i],
-        child: true
-      });
+    return plan;
+  }
+
+  /**
+   * Случайный набор символов с ограничением «не более двух одинаковых»
+   * и сбалансированным соотношением гласных и согласных.
+   *
+   * @param {number} count
+   * @returns {Array<string>}
+   */
+  _rollStartChars(count) {
+    const vowelsTarget = Math.max(4, Math.round(count * 0.45));
+    const consonantsTarget = count - vowelsTarget;
+
+    const pick = (source, need) => {
+      // Мешок: каждый символ доступен максимум дважды.
+      const bag = [];
+
+      for (const ch of source) {
+        bag.push(ch);
+        bag.push(ch);
+      }
+
+      for (let i = bag.length - 1; i > 0; i -= 1) {
+        const j = Math.floor(Math.random() * (i + 1));
+        const tmp = bag[i];
+        bag[i] = bag[j];
+        bag[j] = tmp;
+      }
+
+      const out = [];
+      const used = new Map();
+
+      for (const ch of bag) {
+        if (out.length >= need) {
+          break;
+        }
+
+        const c = used.get(ch) || 0;
+
+        if (c >= 2) {
+          continue;
+        }
+
+        used.set(ch, c + 1);
+        out.push(ch);
+      }
+
+      return out;
+    };
+
+    const chars = [
+      ...pick(VOWEL_CHARS, vowelsTarget),
+      ...pick(CONSONANT_CHARS, consonantsTarget)
+    ];
+
+    // Перемешиваем итоговый набор.
+    for (let i = chars.length - 1; i > 0; i -= 1) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const tmp = chars[i];
+      chars[i] = chars[j];
+      chars[j] = tmp;
     }
 
-    return plan.slice(0, START_TOTAL);
+    return chars;
   }
 
   _assignStartHome(letter, houses) {
